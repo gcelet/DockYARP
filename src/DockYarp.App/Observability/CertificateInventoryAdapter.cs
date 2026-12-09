@@ -13,6 +13,8 @@ public sealed class CertificateInventoryAdapter(ICertificateStore store) : ICert
 {
     /// <inheritdoc />
     public IReadOnlyList<AdminApiModels.CertView> List() =>
-        [.. store.List().Select(info =>
-            new AdminApiModels.CertView(info.Host, info.NotAfter.ToString("O", CultureInfo.InvariantCulture)))];
+    [
+        .. store.List().Select(info =>
+            new AdminApiModels.CertView(info.Host, info.NotAfter.ToString("O", CultureInfo.InvariantCulture))),
+    ];
 }

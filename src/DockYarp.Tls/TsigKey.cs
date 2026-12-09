@@ -22,7 +22,9 @@ internal sealed record TsigKey(string Name, byte[] Secret, TsigAlgorithm Algorit
     /// <returns>The MAC bytes.</returns>
     public byte[] ComputeMac(ReadOnlySpan<byte> data) => Algorithm switch
     {
+#pragma warning disable S4790 // hmac-sha1 is an RFC 8945 TSIG algorithm the operator opts into for DNS-server interop; HMAC-SHA1 stays sound as a MAC.
         TsigAlgorithm.HmacSha1 => HMACSHA1.HashData(Secret, data),
+#pragma warning restore S4790
         TsigAlgorithm.HmacSha256 => HMACSHA256.HashData(Secret, data),
         TsigAlgorithm.HmacSha384 => HMACSHA384.HashData(Secret, data),
         TsigAlgorithm.HmacSha512 => HMACSHA512.HashData(Secret, data),

@@ -25,8 +25,8 @@ public sealed class DnsUpdateMessageTests
         ushort id = reader.ReadUInt16();
         byte flagsHigh = reader.ReadByte();
         byte flagsLow = reader.ReadByte();
-        (flagsHigh >> 3 & 0b1111).Should().Be(5, "Opcode must be UPDATE (5)");
-        (flagsHigh >> 7 & 1).Should().Be(0, "QR must be 0 for a request");
+        ((flagsHigh >> 3) & 0b1111).Should().Be(5, "Opcode must be UPDATE (5)");
+        ((flagsHigh >> 7) & 1).Should().Be(0, "QR must be 0 for a request");
         flagsLow.Should().Be(0);
 
         reader.ReadUInt16().Should().Be(1, "ZOCOUNT");
