@@ -254,12 +254,14 @@ public sealed class CertificateProvisioningServiceTests
     {
         RouteConfigStore routes = new();
         routes.Apply(
-            [.. hosts.Select(host => new RouteRule
-            {
-                HostPattern = host,
-                ClusterId = host,
-                Tls = new HostTlsMetadata { CertificateHost = host, ContactEmail = "a@example.com" },
-            })],
+            [
+                .. hosts.Select(host => new RouteRule
+                {
+                    HostPattern = host,
+                    ClusterId = host,
+                    Tls = new HostTlsMetadata { CertificateHost = host, ContactEmail = "a@example.com" },
+                }),
+            ],
             []);
         return routes;
     }

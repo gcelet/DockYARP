@@ -300,7 +300,7 @@ public sealed class AdminObservabilityTests
         FakeCertificateConverter converter = new()
         {
             PrivateKeyEncryptionConfigured = true,
-            HostsRequiringReencryption = ["app.local"],
+            HostsRequiringReencryption = new(StringComparer.OrdinalIgnoreCase) { "app.local" },
         };
         using WebApplicationFactory<Program> factory = ConversionFactory(
             allowCertificateConversion: true,
@@ -485,7 +485,7 @@ public sealed class AdminObservabilityTests
 
         public bool PrivateKeyEncryptionConfigured { get; init; }
 
-        public HashSet<string> HostsRequiringReencryption { get; init; } = [];
+        public HashSet<string> HostsRequiringReencryption { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
         public bool IsPfxBacked(string host) => host == "app.local";
 

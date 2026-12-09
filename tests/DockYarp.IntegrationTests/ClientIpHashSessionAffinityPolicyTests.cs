@@ -54,13 +54,13 @@ public sealed class ClientIpHashSessionAffinityPolicyTests
     {
         DestinationState[] destinations = [new("d1"), new("d2"), new("d3"), new("d4"), new("d5")];
 
-        HashSet<string> selected =
-        [
+        HashSet<string> selected = new(StringComparer.Ordinal)
+        {
             Find("10.0.0.1", destinations).Destinations!.Single().DestinationId,
             Find("10.0.1.1", destinations).Destinations!.Single().DestinationId,
             Find("172.16.5.1", destinations).Destinations!.Single().DestinationId,
             Find("198.51.100.1", destinations).Destinations!.Single().DestinationId,
-        ];
+        };
 
         selected.Should().HaveCountGreaterThan(1, "different /24 subnets should not all collide onto one destination");
     }

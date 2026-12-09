@@ -126,7 +126,12 @@ public static class AspireAppHostFixture
 
             try
             {
-                await app.ResourceNotifications.WaitForResourceHealthyAsync(ProxyResource, token);
+                // Since Aspire 13.6.2 the wait can observe the restart's own stop phase and fail fast with
+                // "failed to start" although the new container comes up fine; keep waiting through it instead.
+                await app.ResourceNotifications.WaitForResourceHealthyAsync(
+                    ProxyResource,
+                    WaitBehavior.WaitOnResourceUnavailable,
+                    token);
                 return;
             }
             catch (DistributedApplicationException) when (attempt < RestartAttempts)
