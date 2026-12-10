@@ -114,7 +114,8 @@ the container must listen on 80/443 directly — see [Examples](/docs/examples/#
 | `AcceptTermsOfService` | `false` | Must be `true` for ACME issuance. |
 | `ContactEmail` | — | Default ACME contact when a host declares no `LETSENCRYPT_EMAIL`. |
 | `RenewBeforeExpiry` | `30.00:00:00` | Renew a certificate this long before it expires. |
-| `CheckInterval` | `12:00:00` | Provisioning / renewal check interval. |
+| `CheckInterval` | `12:00:00` | Periodic provisioning / renewal check. New hosts do not wait for it: they are provisioned on route changes (see `ProvisioningDebounce`). |
+| `ProvisioningDebounce` | `00:00:05` | Delay after a route change before a provisioning pass; changes within it share one pass. A host whose provisioning failed is retried after 1 min, then 2, 4… capped at 1 h, whatever triggers the pass. |
 | `Http01ChallengeEnabled` | `true` | Serve the ACME HTTP-01 challenge path. Challenges are answered by token regardless of host (a not-yet-routed host is served). `false` returns 404 on the challenge path. |
 | `DnsUpdateServer` | — | RFC 2136 DNS server (`host` or `host:port`, default port 53) for a host using `DOCKYARP_ACME_CHALLENGE=dns-01`. All four `DnsUpdateServer`/`DnsUpdateZone`/`DnsUpdateTsigKeyName`/`DnsUpdateTsigKeySecret` are required for DNS-01; an incomplete set fails only the affected host, not others. |
 | `DnsUpdateZone` | — | Zone apex the RFC 2136 update targets (e.g. `example.com`). |

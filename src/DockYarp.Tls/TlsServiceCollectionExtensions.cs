@@ -36,6 +36,7 @@ public static class TlsServiceCollectionExtensions
         // Default: no reserved (non-route) hosts. A host application (e.g. the ASP.NET host, for the admin host)
         // may register its own IReservedCertificateHosts to add hosts to the provisioning loop.
         services.TryAddSingleton<IReservedCertificateHosts, NoReservedCertificateHosts>();
+        services.TryAddSingleton(TimeProvider.System);
         services.AddHostedService<CertificateProvisioningService>();
 
         // A default (8080/8443) unless the host already bound endpoint options from the "Server" configuration.

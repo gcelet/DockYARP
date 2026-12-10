@@ -143,7 +143,17 @@ following happens:
 - `CertificateDirectory` — where certificate PEM files live (default `certs`; mount `/certs` in the container).
 - `ContactEmail` — default ACME contact (per-host `LETSENCRYPT_EMAIL` overrides).
 - `AcmeDirectoryUri` — defaults to **Let's Encrypt staging** to avoid rate limits.
-- `AcceptTermsOfService`, `RenewBeforeExpiry` (default 30 days), `CheckInterval` (default 12 h).
+- `AcceptTermsOfService`, `RenewBeforeExpiry` (default 30 days), `CheckInterval` (default 12 h — the renewal
+  and safety-net cadence), `ProvisioningDebounce` (default 5 s).
+
+**When provisioning runs** (`acme-provision-on-route-change`): once at startup (covers reserved hosts such as the
+admin host), after every route change once `ProvisioningDebounce` has elapsed (changes within the window share one
+pass; the first discovery snapshot also triggers one, so containers running at startup are covered), and every
+`CheckInterval`. Passes never overlap: a change during a pass yields exactly one follow-up pass. This mirrors
+acme-companion, which issues on every container change. A host whose provisioning failed is skipped until a backoff
+elapses — 1 min after the first failure, doubling per consecutive failure, capped at 1 h — so route churn elsewhere
+cannot turn a failing host into a stream of ACME orders (Let's Encrypt allows 5 failed validations per hostname per
+hour). The backoff is in memory: a restart retries at once.
 - `MinimumTlsVersion` — `Tls12` (default; also enables TLS 1.3) or `Tls13` (1.3 only).
 - `HttpProtocols` — enabled HTTP protocols (default `Http1AndHttp2`; e.g. `Http1AndHttp2AndHttp3` needs MsQuic).
 - `CipherSuites` — optional cipher-suite allow-list, applied on Linux/macOS (ignored where the platform

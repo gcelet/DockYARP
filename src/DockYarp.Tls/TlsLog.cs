@@ -22,6 +22,12 @@ internal static partial class TlsLog
     public static partial void ProvisioningRetrying(ILogger logger, string host, int attempt, string reason);
 
     [LoggerMessage(
+        EventId = 6,
+        Level = LogLevel.Debug,
+        Message = "Skipping certificate provisioning for {Host} after {Failures} consecutive failure(s); next attempt at {RetryAt:O}.")]
+    public static partial void ProvisioningBackedOff(ILogger logger, string host, int failures, DateTimeOffset retryAt);
+
+    [LoggerMessage(
         EventId = 3,
         Level = LogLevel.Warning,
         Message = "Shared certificate '{CertName}' pinned via CERT_NAME is not in the store; falling back to per-host selection.")]
