@@ -167,7 +167,7 @@ the container must listen on 80/443 directly — see [Examples](/docs/examples/#
 |-----|---------|---------|
 | `Enabled` | `true` | Emit one access-log entry per request. |
 | `ExcludedPathPrefixes` | none | Request path prefixes excluded from access logging, on every host. The items you set are the whole list (e.g. `AccessLog__ExcludedPathPrefixes__0=/static`). DockYarp's own `/metrics` scrape endpoint is never logged. |
-| `Fields` | default set | Ordered field selection (the structured analog of nginx `LOG_FORMAT`). |
+| `Fields` | default set | Ordered field selection (the structured analog of nginx `LOG_FORMAT`), e.g. `AccessLog__Fields__0=RemoteIp`, `AccessLog__Fields__1=Path`, `AccessLog__Fields__2=ClusterId`. Available fields: `Method`, `Scheme`, `Host`, `Path`, `Query`, `Protocol`, `RemoteIp`, `UserAgent`, `Referer`, `StatusCode`, `ElapsedMs`, `RouteId`, `ClusterId`, `Destination`. |
 
 ### `AdminApi`
 

@@ -104,6 +104,30 @@ public sealed class AccessLogMiddlewareTests
         logger.Entries.Should().ContainSingle();
     }
 
+    /// <summary>An unknown client address is written as <c>-</c>, so the address stays the first token.</summary>
+    [Test]
+    public async Task UnknownClientAddressIsWrittenAsDash()
+    {
+        RecordingLogger logger = new();
+        AccessLogMiddleware middleware = new(new AccessLogOptions(), logger);
+
+        await middleware.InvokeAsync(Context(), static _ => Task.CompletedTask);
+
+        logger.Messages.Should().ContainSingle().Which.Should().StartWith("- GET http://app.local/orders responded ");
+    }
+
+    /// <summary>A custom-field entry renders its <c>key=value</c> line, not a collection type name.</summary>
+    [Test]
+    public async Task CustomFieldEntryRendersTheLine()
+    {
+        RecordingLogger logger = new();
+        AccessLogMiddleware middleware = new(new AccessLogOptions { Fields = ["Method", "Path"] }, logger);
+
+        await middleware.InvokeAsync(Context(), static _ => Task.CompletedTask);
+
+        logger.Messages.Should().ContainSingle().Which.Should().Be("Method=GET Path=/orders");
+    }
+
     private static DefaultHttpContext Context(string path = "/orders")
     {
         DefaultHttpContext context = new();
@@ -118,6 +142,8 @@ public sealed class AccessLogMiddlewareTests
     {
         public List<LogLevel> Entries { get; } = [];
 
+        public List<string> Messages { get; } = [];
+
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
 
@@ -128,6 +154,10 @@ public sealed class AccessLogMiddlewareTests
             EventId eventId,
             TState state,
             Exception? exception,
-            Func<TState, Exception?, string> formatter) => Entries.Add(logLevel);
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add(logLevel);
+            Messages.Add(formatter(state, exception));
+        }
     }
 }
