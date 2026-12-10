@@ -51,8 +51,11 @@ first scrape.
 ## Access logging
 
 `AccessLogMiddleware` runs first in the pipeline and emits a **structured** access-log entry per request
-(method, scheme, host, path, response status, elapsed ms) via source-generated logging — covering proxied
-requests, redirects, and unmatched responses. Disable it with `AccessLog:Enabled=false`, and exclude paths on
+(client address, method, scheme, host, path, response status, elapsed ms) via source-generated logging — covering
+proxied requests, redirects, and unmatched responses. With `AccessLog:Fields`, the selected fields are logged as an
+`AccessLogEntry` state whose `ToString()` is the rendered `key=value` line, so the JSON formatter shows that line as
+`Message`. Every request-derived value goes through `AccessLogFields.Escape` (control characters → `\xNN`):
+Kestrel decodes `%0A`, `%0D` and `%1B` in the path, and an unescaped value could forge log lines. Disable it with `AccessLog:Enabled=false`, and exclude paths on
 every host with `AccessLog:ExcludedPathPrefixes` (none by default; the configured items are the whole list).
 Exclusion of DockYarp's own endpoints follows the endpoint, not the path: the Prometheus scrape endpoint carries
 `AccessLogExclusion` metadata and is never logged, while the same path proxied to a backend on another host is.

@@ -42,19 +42,22 @@ public sealed class AccessLogMiddleware(AccessLogOptions options, ILogger<Access
         if (options.Fields is { Length: > 0 } fields)
         {
             // Operator-selected field template: emit exactly the configured fields, structured.
-            IReadOnlyList<KeyValuePair<string, object>> selected =
-                AccessLogFields.Select(AccessLogFields.Build(context, elapsedMs), fields);
-            logger.Log(LogLevel.Information, default, selected, null, AccessLogFields.Format);
+            AccessLogEntry entry = new(AccessLogFields.Select(AccessLogFields.Build(context, elapsedMs), fields));
+            logger.Log(LogLevel.Information, default, entry, null, AccessLogEntry.Render);
             return;
         }
 
         HttpRequest request = context.Request;
+
+        // "-" for an unknown peer (as nginx does) keeps the address as the line's first token.
+        string remoteIp = AccessLogFields.FormatAddress(context.Connection.RemoteIpAddress);
         AccessLog.Request(
             logger,
-            request.Method,
+            remoteIp.Length > 0 ? remoteIp : "-",
+            AccessLogFields.Escape(request.Method),
             request.Scheme,
-            request.Host.Host,
-            request.Path,
+            AccessLogFields.Escape(request.Host.Host),
+            AccessLogFields.Escape(request.Path.Value ?? string.Empty),
             context.Response.StatusCode,
             elapsedMs);
     }

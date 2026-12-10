@@ -2,6 +2,7 @@ namespace DockYarp.IntegrationTests;
 
 using System;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -80,6 +81,46 @@ public sealed class AccessLogIntegrationTests
         harness.Entries.Should().NotContain(entry => entry.Contains($"://{AdminHost}/metrics", StringComparison.Ordinal));
     }
 
+    /// <summary>The default entry starts with the client address.</summary>
+    [Test]
+    public async Task DefaultEntryStartsWithClientAddress()
+    {
+        await using Backend backend = await Backend.StartAsync();
+        using Harness harness = await Harness.StartAsync(backend);
+
+        using HttpResponseMessage response = await harness.SendAsync(AppHost, "/hello");
+
+        (await harness.WaitForEntryAsync($"://{AppHost}/hello responded 200")).Should().BeTrue();
+        string entry = harness.Entries.Single(e => e.Contains($"://{AppHost}/hello", StringComparison.Ordinal));
+        entry.Should().StartWith("203.0.113.7 GET http://app.local/hello responded 200 in ");
+    }
+
+    /// <summary>The serving application fields name the cluster and the backend address.</summary>
+    [Test]
+    public async Task ServingApplicationFieldsAreLogged()
+    {
+        await using Backend backend = await Backend.StartAsync();
+        using Harness harness = await Harness.StartAsync(backend, "Path", "ClusterId", "Destination");
+
+        using HttpResponseMessage response = await harness.SendAsync(AppHost, "/hello");
+
+        (await harness.WaitForEntryAsync($"Path=/hello ClusterId=app Destination={backend.Address}")).Should().BeTrue();
+    }
+
+    /// <summary>A line feed in the path is escaped, so the request yields a single log line.</summary>
+    [Test]
+    public async Task ControlCharactersInPathAreEscaped()
+    {
+        await using Backend backend = await Backend.StartAsync();
+        using Harness harness = await Harness.StartAsync(backend);
+
+        using HttpResponseMessage response = await harness.SendAsync(AppHost, "/a%0Ab%1Bc");
+
+        (await harness.WaitForEntryAsync($"://{AppHost}/a\\x0Ab\\x1Bc responded")).Should().BeTrue();
+        harness.Entries.Should().NotContain(entry => entry.Contains('\n', StringComparison.Ordinal)
+            || entry.Contains('\u001B', StringComparison.Ordinal));
+    }
+
     private sealed class Harness : IDisposable
     {
         private readonly WebApplicationFactory<Program> factory;
@@ -95,7 +136,8 @@ public sealed class AccessLogIntegrationTests
 
         public ConcurrentQueue<string> Entries => provider.Entries;
 
-        public static async Task<Harness> StartAsync(Backend backend)
+        // Fields, when given, become AccessLog:Fields; none keeps the default entry.
+        public static async Task<Harness> StartAsync(Backend backend, params string[] fields)
         {
             RecordingProvider recorder = new();
             WebApplicationFactory<Program> webFactory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -103,7 +145,15 @@ public sealed class AccessLogIntegrationTests
                 builder.UseSetting("AdminApi:ApiKey", "test-key");
                 builder.UseSetting("AdminApi:Surface", "Api");
                 builder.UseSetting("AdminApi:Host", AdminHost);
+                for (int index = 0; index < fields.Length; index++)
+                {
+                    builder.UseSetting(
+                        string.Create(CultureInfo.InvariantCulture, $"AccessLog:Fields:{index}"),
+                        fields[index]);
+                }
+
                 builder.ConfigureLogging(logging => logging.AddProvider(recorder));
+                builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ClientAddressFilter>());
             });
             Harness harness = new(webFactory, recorder);
             webFactory.Services.GetRequiredService<IRouteConfigStore>().Apply(
@@ -152,6 +202,20 @@ public sealed class AccessLogIntegrationTests
             client.Dispose();
             factory.Dispose();
         }
+    }
+
+    // TestServer has no peer address; give every request the IPv4-mapped form a dual-stack Kestrel reports.
+    private sealed class ClientAddressFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(static (context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress = IPAddress.Parse("::ffff:203.0.113.7");
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
     }
 
     private sealed class RecordingProvider : ILoggerProvider
