@@ -52,13 +52,15 @@ public sealed class AccessLogMiddlewareTests
         logger.Entries.Should().BeEmpty();
     }
 
-    /// <summary>A request under an excluded prefix (e.g. /metrics) is not logged.</summary>
+    /// <summary>A request under an operator-configured prefix is not logged.</summary>
     [Test]
     public async Task DoesNotLogExcludedPath()
     {
         RecordingLogger logger = new();
-        AccessLogMiddleware middleware = new(new AccessLogOptions { Enabled = true }, logger);
-        DefaultHttpContext context = Context("/metrics");
+        AccessLogMiddleware middleware = new(
+            new AccessLogOptions { Enabled = true, ExcludedPathPrefixes = ["/static"] },
+            logger);
+        DefaultHttpContext context = Context("/static/app.css");
         bool nextCalled = false;
 
         await middleware.InvokeAsync(context, _ =>
@@ -69,6 +71,37 @@ public sealed class AccessLogMiddlewareTests
 
         nextCalled.Should().BeTrue();
         logger.Entries.Should().BeEmpty();
+    }
+
+    /// <summary>A request served by an endpoint marked with <see cref="AccessLogExclusion"/> is not logged.</summary>
+    [Test]
+    public async Task DoesNotLogMarkedEndpoint()
+    {
+        RecordingLogger logger = new();
+        AccessLogMiddleware middleware = new(new AccessLogOptions(), logger);
+        DefaultHttpContext context = Context("/metrics");
+
+        await middleware.InvokeAsync(context, static ctx =>
+        {
+            ctx.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(AccessLogExclusion.Instance), "metrics"));
+            return Task.CompletedTask;
+        });
+
+        logger.Entries.Should().BeEmpty();
+    }
+
+    /// <summary>With the default options, proxied <c>/api</c> and <c>/metrics</c> paths are logged.</summary>
+    /// <param name="path">The request path.</param>
+    [TestCase("/api/login")]
+    [TestCase("/metrics")]
+    public async Task LogsProxiedInfrastructureLookingPaths(string path)
+    {
+        RecordingLogger logger = new();
+        AccessLogMiddleware middleware = new(new AccessLogOptions(), logger);
+
+        await middleware.InvokeAsync(Context(path), static _ => Task.CompletedTask);
+
+        logger.Entries.Should().ContainSingle();
     }
 
     private static DefaultHttpContext Context(string path = "/orders")

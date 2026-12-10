@@ -6,8 +6,13 @@ public sealed class AccessLogOptions
     /// <summary>Gets or sets a value indicating whether an access-log entry is emitted per request.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Gets or sets the request path prefixes excluded from access logging (infrastructure endpoints).</summary>
-    public string[] ExcludedPathPrefixes { get; set; } = ["/metrics", "/api"];
+    /// <summary>Gets or sets the request path prefixes excluded from access logging, on every host.</summary>
+    /// <remarks>
+    /// Empty by default: the configuration binder appends configured items to the existing array, so a non-empty
+    /// default could never be shortened. DockYarp's own scrape endpoint is excluded through
+    /// <see cref="AccessLogExclusion"/> instead.
+    /// </remarks>
+    public string[] ExcludedPathPrefixes { get; set; } = [];
 
     /// <summary>Gets or sets the ordered access-log field selection; <see langword="null"/>/empty emits the default fields.</summary>
     /// <remarks>

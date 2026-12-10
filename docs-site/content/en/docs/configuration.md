@@ -166,7 +166,7 @@ the container must listen on 80/443 directly — see [Examples](/docs/examples/#
 | Key | Default | Purpose |
 |-----|---------|---------|
 | `Enabled` | `true` | Emit one access-log entry per request. |
-| `ExcludedPathPrefixes` | `/metrics`, `/api` | Request path prefixes excluded from access logging. |
+| `ExcludedPathPrefixes` | none | Request path prefixes excluded from access logging, on every host. The items you set are the whole list (e.g. `AccessLog__ExcludedPathPrefixes__0=/static`). DockYarp's own `/metrics` scrape endpoint is never logged. |
 | `Fields` | default set | Ordered field selection (the structured analog of nginx `LOG_FORMAT`). |
 
 ### `AdminApi`

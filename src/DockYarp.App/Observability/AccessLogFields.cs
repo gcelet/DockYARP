@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 
 using Microsoft.AspNetCore.Http;
 
@@ -35,13 +36,24 @@ public static class AccessLogFields
             new("Path", request.Path.Value ?? string.Empty),
             new("Query", request.QueryString.Value ?? string.Empty),
             new("Protocol", request.Protocol),
-            new("RemoteIp", context.Connection.RemoteIpAddress?.ToString() ?? string.Empty),
+            new("RemoteIp", FormatAddress(context.Connection.RemoteIpAddress)),
             new("UserAgent", request.Headers.UserAgent.ToString()),
             new("Referer", request.Headers.Referer.ToString()),
             new("StatusCode", context.Response.StatusCode),
             new("ElapsedMs", elapsedMs),
         ];
     }
+
+    /// <summary>Formats a client address for the log, writing an IPv4-mapped IPv6 address as plain IPv4.</summary>
+    /// <param name="address">The client address, or <see langword="null"/> when unknown.</param>
+    /// <returns>The formatted address, or an empty string when unknown.</returns>
+    /// <remarks>Kestrel listens dual-stack, so an IPv4 client arrives as <c>::ffff:a.b.c.d</c>.</remarks>
+    public static string FormatAddress(IPAddress? address) => address switch
+    {
+        null => string.Empty,
+        { IsIPv4MappedToIPv6: true } => address.MapToIPv4().ToString(),
+        _ => address.ToString(),
+    };
 
     /// <summary>Projects the catalog to the named fields, in order (canonical-cased; unknown names skipped).</summary>
     /// <param name="catalog">The full field catalog.</param>
