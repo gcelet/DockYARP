@@ -20,8 +20,15 @@ public sealed class TlsOptions
     /// <summary>Gets or sets how long before expiry a certificate is renewed.</summary>
     public TimeSpan RenewBeforeExpiry { get; set; } = TimeSpan.FromDays(30);
 
-    /// <summary>Gets or sets the interval between provisioning/renewal checks.</summary>
+    /// <summary>Gets or sets the interval between periodic provisioning/renewal checks.</summary>
+    /// <remarks>New hosts are provisioned on route changes (see <see cref="ProvisioningDebounce"/>); this timer is
+    /// the renewal and safety-net cadence.</remarks>
     public TimeSpan CheckInterval { get; set; } = TimeSpan.FromHours(12);
+
+    /// <summary>Gets or sets how long to wait after a route change before running a provisioning pass.</summary>
+    /// <remarks>Route changes arriving within this window are handled by one pass, so a <c>docker compose up</c>
+    /// of many services does not start one pass per service.</remarks>
+    public TimeSpan ProvisioningDebounce { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>Gets or sets a value indicating whether the ACME HTTP-01 challenge path is served.</summary>
     /// <remarks>Default <see langword="true"/>. When <see langword="false"/>, the challenge path returns 404.</remarks>

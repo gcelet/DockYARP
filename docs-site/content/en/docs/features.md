@@ -40,8 +40,10 @@ reconciling live as containers start and stop.
 
 DockYARP terminates TLS and can obtain certificates automatically.
 
-- **Automatic certificates**: a host with `LETSENCRYPT_HOST` is provisioned over ACME (HTTP-01 by default) and
-  renewed before expiry; a host with no certificate gets a self-signed fallback.
+- **Automatic certificates**: a host with `LETSENCRYPT_HOST` is provisioned over ACME (HTTP-01 by default) a few
+  seconds after its container appears, and renewed before expiry; a host with no certificate gets a self-signed
+  fallback. A host whose provisioning fails is retried with a growing delay (up to 1 h) to stay clear of CA rate
+  limits.
 - **Wildcard certificates via DNS-01**: set `DOCKYARP_ACME_CHALLENGE=dns-01` and a wildcard `LETSENCRYPT_HOST`
   (`*.example.com`) to get a real ACME-issued wildcard certificate — HTTP-01 cannot issue one, DNS-01 is the
   only way. DockYarp talks RFC 2136 (Dynamic DNS Update) to a self-hosted authoritative DNS server (BIND,
