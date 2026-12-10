@@ -1,7 +1,9 @@
 # deployment Specification
 
 ## Purpose
-TBD - created by archiving change add-deployment. Update Purpose after archive.
+How DockYarp is packaged, hosted, and delivered: the container image and reference Compose stack, the host's
+listeners, configuration binding and persistent state, and the build, test, release, and publishing pipelines
+(CI, end-to-end suite, versioning, image publishing and retention, changelog, supply-chain scanning).
 ## Requirements
 ### Requirement: Docker image
 The system SHALL be packaged as a minimal multi-stage Docker image whose build stage runs the Fallout build
@@ -51,22 +53,31 @@ authenticated to the registry.
 
 ### Requirement: Continuous image publishing
 On a release (a `v*` tag) or a push to the trunk branch, the system SHALL build and push the application Docker
-image via CI to a **configurable** container registry — GitHub Container Registry (GHCR) by default, or **any
-other registry, including a private, non-Docker-Hub registry** (for example a self-hosted Harbor, Azure
-Container Registry, GitLab, or Nexus) — identified by a configurable registry host and repository,
-authenticating with credentials supplied as secrets (defaulting to the GitHub token for GHCR). The published
-image SHALL be a **multi-architecture** manifest (at least `linux/amd64` and `linux/arm64`), built from the
-repository `Dockerfile` (whose build stage runs the Fallout build). The published **tag set** SHALL depend on the
-release channel: a **stable** release (no pre-release suffix) SHALL push the exact version, its `Major.Minor`,
-its `Major`, and `latest`; a **prerelease** (a `v*` tag with a pre-release suffix) SHALL push only its exact
-version, leaving `latest` and the rolling `Major.Minor`/`Major` tags untouched; a push to the trunk branch (no
-tag) SHALL push its GitVersion-resolved prerelease version plus an `edge` tag. A release-tag publish SHALL run
-the `Test` and `End-to-end test suite` gates first, in CI, and SHALL NOT push any image when either gate fails;
-the trunk-branch (edge) publish is not subject to this gate.
+image via CI to a configurable container registry (host and repository) — GHCR by default, or any other
+registry, including a private one — authenticating with credentials supplied as secrets. The published image
+SHALL be a multi-architecture manifest (at least `linux/amd64` and `linux/arm64`) built from the repository
+`Dockerfile`, whose build stage runs the Fallout build.
 
 #### Scenario: Publish to the default registry (GHCR) on release
 - **WHEN** a stable version tag `vX.Y.Z` is pushed and no custom registry is configured
-- **THEN** the image is built and pushed to GHCR as `ghcr.io/{repository}:X.Y.Z`, `:X.Y`, `:X`, and `:latest`
+- **THEN** the image is built and pushed to GHCR as `ghcr.io/{repository}:X.Y.Z`, `:X.Y`, `:X`, and `:latest`,
+  authenticated with the GitHub token
+
+#### Scenario: Publish to a configured private registry
+- **WHEN** a custom registry host and credentials are configured (`IMAGE_REGISTRY` + registry username/password
+  secrets), for example a self-hosted Harbor, Azure Container Registry, GitLab, or Nexus, and a release is published
+- **THEN** the image is pushed as `{registry}/{repository}:{version}` (plus the rolling/latest tags for a
+  stable release) on that private registry, authenticated with the supplied credentials
+
+#### Scenario: Multi-architecture image
+- **WHEN** the image is published
+- **THEN** the pushed manifest includes at least `linux/amd64` and `linux/arm64`
+
+### Requirement: Published image tags per release channel
+The published tag set SHALL depend on the release channel: a stable release (no pre-release suffix) SHALL push
+the exact version, its `Major.Minor`, its `Major`, and `latest`; a prerelease (a `v*` tag with a pre-release
+suffix) SHALL push only its exact version; a push to the trunk branch (no tag) SHALL push its GitVersion-resolved
+prerelease version plus an `edge` tag.
 
 #### Scenario: Prerelease tags do not move the rolling or latest tags
 - **WHEN** a prerelease version tag `vX.Y.Z-<pre>` is pushed
@@ -78,15 +89,9 @@ the trunk-branch (edge) publish is not subject to this gate.
 - **THEN** the image is pushed as `{repository}:edge` and as the GitVersion-resolved prerelease version for
   that commit (e.g. `{repository}:0.1.0-alpha.223`)
 
-#### Scenario: Publish to a configured private registry
-- **WHEN** a custom registry host and credentials are configured (`IMAGE_REGISTRY` + registry username/password
-  secrets) and a release is published
-- **THEN** the image is pushed as `{registry}/{repository}:{version}` (plus the rolling/latest tags for a
-  stable release) on that private registry, authenticated with the supplied credentials
-
-#### Scenario: Multi-architecture image
-- **WHEN** the image is published
-- **THEN** the pushed manifest includes at least `linux/amd64` and `linux/arm64`
+### Requirement: Release image publish is gated by the test suites
+A release-tag publish SHALL run the `Test` and `End-to-end test suite` gates first, in CI, and SHALL NOT push any
+image when either gate fails; the trunk-branch (edge) publish is not subject to this gate.
 
 #### Scenario: A failing test or e2e run blocks a release publish
 - **WHEN** a `v*` release tag is pushed and either the `Test` gate or the end-to-end suite fails
@@ -99,10 +104,9 @@ the trunk-branch (edge) publish is not subject to this gate.
 
 ### Requirement: Continuous integration
 The project SHALL run its build-and-test gate automatically on every pull request and on every push to the
-default branch, via a GitHub Actions workflow that checks out the repository, sets up the .NET SDK pinned by
-`global.json`, restores and compiles the whole solution, and runs the Fallout `Test` gate (unit + integration
-tests, warnings treated as errors). A build warning or a test failure SHALL fail the check. The end-to-end
-suite (which requires a Docker daemon) is out of scope of this gate.
+default branch, via a GitHub Actions workflow that sets up the .NET SDK pinned by `global.json`, compiles the
+whole solution, and runs the Fallout `Test` gate (unit + integration tests). A build warning or a test failure
+SHALL fail the check. The end-to-end suite (which requires a Docker daemon) is out of scope of this gate.
 
 #### Scenario: CI runs on a pull request
 - **WHEN** a pull request is opened or updated
@@ -129,18 +133,16 @@ re-pinned by Renovate.
 - **THEN** Renovate does not re-pin `global.json` (the any-.NET-10 floor is preserved)
 
 ### Requirement: Build versioning
-The build SHALL derive its version from git (base version + commit height + `v*` tags) using GitVersion — declared
-as the local .NET tool `gitversion.tool` in `.config/dotnet-tools.json` and configured by a root `GitVersion.yml` —
-computing the version **once on the host** in the Fallout build and stamping the assemblies
-(`AssemblyVersion`/`FileVersion`/`InformationalVersion`, the latter including the commit id). The running build's
-version SHALL be exposed by the Admin API. Because the Docker build context excludes `.git`, the image SHALL be
-stamped with the **same** host-computed version, passed to the build as a build argument, without running GitVersion
-inside the container.
+The build SHALL derive its version from git (base version + commit height + `v*` tags) using GitVersion — the
+local .NET tool `gitversion.tool`, configured by a root `GitVersion.yml` — computing it once on the host in the
+Fallout build and stamping the assemblies. The running build's version SHALL be exposed by the Admin API. The
+image SHALL be stamped with the same host-computed version, passed as a build argument, without running
+GitVersion inside the container.
 
 #### Scenario: Assemblies stamped from git
 - **WHEN** the build runs in a git working tree
-- **THEN** the produced assemblies' informational version reflects the GitVersion-derived version (base version +
-  git height + commit id)
+- **THEN** the produced assemblies' `AssemblyVersion`/`FileVersion`/`InformationalVersion` are stamped, the
+  informational version reflecting the GitVersion-derived version (base version + git height + commit id)
 
 #### Scenario: Admin API reports the version
 - **WHEN** a client calls `GET /api/version` (with a valid API key)
@@ -183,12 +185,11 @@ remain available for ACME HTTP-01 challenges and HTTP→HTTPS redirects.
 - **THEN** the host still accepts HTTP requests (for ACME challenges and redirects)
 
 ### Requirement: PROXY protocol edge listeners
-When `Server:EnableProxyProtocol` is enabled, the system SHALL expect a PROXY protocol header (version 1 text
-or version 2 binary) at the start of each edge connection, parse it, and set the connection's remote endpoint
-to the client address it carries before HTTP processing, so forwarded headers reflect the real client. A
-header that carries no client address (`UNKNOWN` in v1, `LOCAL`/`UNSPEC` in v2) SHALL leave the transport peer
-unchanged, and a malformed header SHALL abort the connection. When the option is disabled, connections SHALL be
-processed unchanged, expecting no header.
+When `Server:EnableProxyProtocol` is enabled, the system SHALL parse a PROXY protocol header (v1 text or v2
+binary) at the start of each edge connection and set the connection's remote endpoint to the client address it
+carries before HTTP processing. A header with no client address (`UNKNOWN` in v1, `LOCAL`/`UNSPEC` in v2) SHALL
+leave the transport peer unchanged, and a malformed header SHALL abort the connection. When the option is
+disabled, connections SHALL be processed unchanged.
 
 #### Scenario: Real client address recovered from the header
 - **WHEN** the option is enabled and a connection begins with a valid PROXY protocol header for client `C`
@@ -198,6 +199,10 @@ processed unchanged, expecting no header.
 #### Scenario: Address-less header leaves the peer unchanged
 - **WHEN** the option is enabled and a connection begins with a `LOCAL`/`UNKNOWN` header (e.g. a balancer health check)
 - **THEN** the connection's remote endpoint is left as the transport peer
+
+#### Scenario: Malformed header aborts the connection
+- **WHEN** the option is enabled and a connection begins with a malformed PROXY protocol header
+- **THEN** the connection is aborted before any HTTP processing
 
 #### Scenario: Disabled option is a no-op
 - **WHEN** `Server:EnableProxyProtocol` is disabled
@@ -235,17 +240,11 @@ The system SHALL provide an end-to-end test suite that boots DockYarp and labele
 real Docker daemon (via .NET Aspire) and asserts, over HTTP, that containers are discovered and requests are
 proxied according to their labels. The suite SHALL be runnable through the build pipeline and included in
 release validation, and SHALL be excluded from the ordinary build/test so the default developer loop needs no
-Docker daemon. The default build/test SHALL exclude the end-to-end suite by project (not by a category filter
-that matches no tests) so it runs deterministically.
+Docker daemon.
 
 #### Scenario: End-to-end suite excluded from the default build
 - **WHEN** the default build/test target runs (no explicit end-to-end request)
 - **THEN** the end-to-end tests do not execute and no Docker daemon is required
-
-#### Scenario: Default build/test runs deterministically
-- **WHEN** the default build/test target runs
-- **THEN** it runs the unit/integration test projects (excluding the end-to-end project) and does not fail on
-  projects that match no tests
 
 #### Scenario: End-to-end suite runnable on demand
 - **WHEN** the dedicated end-to-end target is invoked with a Docker daemon available
@@ -262,15 +261,21 @@ that matches no tests) so it runs deterministically.
   `VIRTUAL_HOST`
 - **THEN** the request is proxied to that backend and returns its response
 
+### Requirement: Default test run excludes the end-to-end project
+The default build/test SHALL exclude the end-to-end suite by project (not by a category filter that matches no
+tests) so it runs deterministically.
+
+#### Scenario: Default build/test runs deterministically
+- **WHEN** the default build/test target runs
+- **THEN** it runs the unit/integration test projects (excluding the end-to-end project) and does not fail on
+  projects that match no tests
+
 ### Requirement: End-to-end TLS coverage
 The end-to-end test suite SHALL additionally cover TLS: with a local ACME certificate authority in the Aspire
-distributed system, it SHALL assert that DockYarp provisions a real certificate over the ACME HTTP-01
-challenge, serves it over HTTPS, falls back to the self-signed certificate for unknown hosts, and enforces
-mutual TLS on hosts that require a client certificate. The harness SHALL start DockYarp independently of
-the ACME authority's readiness (DockYarp provisions in the background with retries). The harness SHALL make
-DockYarp's HTTP-01 challenge endpoint reachable from the ACME authority by the certificate host name on the
-challenge port, so certificates are actually issued in-cluster. These scenarios SHALL remain part of the
-end-to-end suite (runnable on demand and in release validation, excluded from the default build).
+distributed system, it SHALL assert that DockYarp provisions a real certificate over ACME HTTP-01, serves it over
+HTTPS, falls back to the self-signed certificate for unknown hosts, and enforces mutual TLS where required.
+These scenarios SHALL remain part of the end-to-end suite (runnable on demand and in release validation,
+excluded from the default build).
 
 #### Scenario: Certificate provisioned over ACME
 - **WHEN** a backend labeled with `LETSENCRYPT_HOST` is discovered and a client connects over HTTPS with that
@@ -290,6 +295,11 @@ end-to-end suite (runnable on demand and in release validation, excluded from th
 - **WHEN** a host requires a client certificate (`DOCKYARP_CLIENT_CERT=required`)
 - **THEN** a request presenting a certificate that chains to the configured client CA is proxied, while a
   request presenting none is rejected
+
+### Requirement: End-to-end ACME harness wiring
+The end-to-end harness SHALL start DockYarp independently of the ACME authority's readiness (DockYarp provisions
+in the background with retries), and SHALL make DockYarp's HTTP-01 challenge endpoint reachable from the ACME
+authority by the certificate host name on the challenge port, so certificates are actually issued in-cluster.
 
 #### Scenario: DockYarp starts without waiting for the ACME authority
 - **WHEN** the distributed application starts and the ACME authority is not yet ready
@@ -331,11 +341,9 @@ the corresponding flow, not a synthetic combined test.
 
 ### Requirement: End-to-end diagnostics capture
 The end-to-end suite SHALL capture each Aspire resource's logs to durable per-resource files under an
-artifacts directory during the run, so a failure can be diagnosed after the containers are torn down. Capture
-SHALL write to files (not the test console), and the `E2E` build target SHALL surface the diagnostics
-directory when the run fails. When the suite runs in CI, the diagnostics directory SHALL be retrievable after
-the job ends (not only from a still-running local session) — surfacing its local path alone is not sufficient
-once the runner that produced it has been torn down.
+artifacts directory, so a failure can be diagnosed after the containers are torn down. Capture SHALL write to
+files (not the test console), and the `E2E` build target SHALL surface the diagnostics directory when the run
+fails. In CI, the diagnostics directory SHALL be retrievable after the job ends, not only via its local path.
 
 #### Scenario: Resource logs persist after teardown
 - **WHEN** the end-to-end run finishes or fails and the containers are disposed
@@ -382,10 +390,9 @@ than to the ephemeral container filesystem.
 
 ### Requirement: At-rest encryption of Data Protection keys is optional and operator-controlled
 DockYarp SHALL encrypt its persisted Data Protection key ring at rest when an operator supplies an encryption
-certificate, and SHALL NOT require one when no feature depends on Data Protection. When no encryption certificate
-is configured, DockYarp SHALL start normally and SHALL NOT emit the "keys may be persisted unencrypted" warning,
-because no sensitive payload is protected. When a configured encryption certificate cannot be loaded, startup
-SHALL fail with an actionable error rather than silently falling back to unencrypted keys.
+certificate, and SHALL NOT require one when no feature depends on Data Protection. Without one, DockYarp SHALL
+start normally and SHALL NOT emit the "keys may be persisted unencrypted" warning. When a configured encryption
+certificate cannot be loaded, startup SHALL fail with an actionable error rather than fall back to unencrypted keys.
 
 #### Scenario: Key ring encrypted when a certificate is configured
 - **WHEN** DockYarp starts with a Data Protection encryption certificate configured
@@ -415,11 +422,9 @@ validation, excluded from the default build).
 
 ### Requirement: Release changelog
 WHEN a `vX.Y.Z` git tag is pushed, the system SHALL generate a changelog from the commits since the previous
-release tag, grouped by Conventional Commit type (features, fixes, etc.), and SHALL create or update a GitHub
-Release for that tag with the generated changelog as its notes. Commit subjects in this repository are
-gitmoji-prefixed (e.g. `:sparkles: feat: …`); the changelog generation SHALL match the Conventional Commit
-`type:` token regardless of the leading gitmoji, and SHALL exclude OpenSpec archive commits
-(`chore: archive <id> into specs`) from the generated notes.
+release tag, grouped by Conventional Commit type, and SHALL create or update a GitHub Release for that tag with
+the generated changelog as its notes. The changelog generation SHALL match the Conventional Commit `type:` token
+regardless of a leading gitmoji, and SHALL exclude OpenSpec archive commits (`chore: archive <id> into specs`).
 
 #### Scenario: Tag push generates a release with changelog notes
 - **WHEN** a `vX.Y.Z` tag is pushed
@@ -479,11 +484,10 @@ Critical or High severity finding unless explicitly allowlisted.
 
 ### Requirement: Scheduled GHCR image retention
 The system SHALL prune superseded edge-channel image tags from the container registry on a recurring
-schedule, so per-commit prerelease tags do not accumulate indefinitely once superseded. Every stable release
-tag (exact version, `Major.Minor`, `Major`, and `latest`) and the `edge` tag itself SHALL always be retained,
-regardless of age. Only tags matching the GitVersion-resolved edge-prerelease shape (containing a hyphen
-separator) SHALL be eligible for deletion, and only once older than a configured minimum age. The retention
-process SHALL NOT delete a per-platform manifest that a retained multi-architecture tag still references.
+schedule. Every stable release tag and the `edge` tag SHALL always be retained, regardless of age. Only tags
+matching the edge-prerelease shape (containing a hyphen) SHALL be eligible for deletion, and only once older
+than a configured minimum age. The retention process SHALL NOT delete a per-platform manifest that a retained
+multi-architecture tag still references.
 
 #### Scenario: Release and edge tags are never pruned
 - **WHEN** the scheduled retention run executes
