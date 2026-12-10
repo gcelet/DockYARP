@@ -1,7 +1,9 @@
 # yarp-dynamic-config Specification
 
 ## Purpose
-TBD - created by archiving change add-yarp-dynamic-config. Update Purpose after archive.
+Defines how DockYarp's routing model is turned into live YARP configuration and how requests are forwarded:
+load balancing, health checks and failover, forwarded headers, transforms, per-cluster and per-route tuning
+(timeouts, limits, compression, gRPC), configuration overrides, and session affinity.
 
 ## Requirements
 
@@ -65,21 +67,11 @@ destination of a cluster is excluded, the system SHALL keep routing to all of th
 - **THEN** the response is returned to the client and the destination stays selectable
 
 ### Requirement: Forwarded headers
-The system SHALL set forwarded headers on proxied requests so backends can reconstruct the original
-request: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Real-IP`,
-`X-Forwarded-Ssl` (`on` when the effective forwarded proto is HTTPS, else `off`), and `X-Original-URI` (the
-original request URI: path base + path + query), and SHALL forward an appropriate `Host` header.
-`X-Forwarded-Ssl` SHALL mirror `X-Forwarded-Proto` (respecting downstream-proxy trust); `X-Original-URI` SHALL
-always be the real original URI (a client-supplied value is replaced).
-
-For a route with a `required` or `optional` client-certificate requirement, the system SHALL forward the
-connection's client-certificate verification outcome to the backend as `X-SSL-Client-Verify`: `SUCCESS` when a
-presented certificate chains to the configured CA and is not revoked, `FAILED` when a certificate was presented
-but does not chain to the CA or is revoked, or `NONE` when no certificate was presented. `X-SSL-Client-S-DN`
-(the certificate subject) and `X-SSL-Client-I-DN` (the certificate issuer) SHALL be forwarded only alongside
-`SUCCESS`. For a route with no client-certificate requirement, no `X-SSL-Client-*` header SHALL reach the
-backend. The system SHALL always strip any client-supplied `X-SSL-Client-*` headers first, so the backend only
-ever receives DockYarp-set values.
+The system SHALL set `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port`,
+`X-Real-IP`, `X-Forwarded-Ssl`, and `X-Original-URI` on proxied requests, and SHALL forward an appropriate `Host`
+header. `X-Forwarded-Ssl` SHALL mirror the effective `X-Forwarded-Proto` (`on` for HTTPS, else `off`, respecting
+downstream-proxy trust); `X-Original-URI` SHALL always be the real original URI (path base + path + query),
+replacing any client-supplied value.
 
 #### Scenario: Forwarded headers reach the backend
 - **WHEN** a request is proxied to a backend
@@ -89,6 +81,13 @@ ever receives DockYarp-set values.
 - **WHEN** a request is proxied to a backend
 - **THEN** the backend receives `X-Forwarded-Ssl` (`on`/`off` matching the forwarded proto) and `X-Original-URI`
   carrying the original request path and query
+
+### Requirement: Client-certificate verification headers
+For a route with a `required` or `optional` client-certificate requirement, the system SHALL forward the client
+certificate's verification outcome as `X-SSL-Client-Verify` (`SUCCESS`, `FAILED`, or `NONE`), and SHALL forward
+`X-SSL-Client-S-DN` (subject) and `X-SSL-Client-I-DN` (issuer) only alongside `SUCCESS`. For a route with no
+client-certificate requirement, no `X-SSL-Client-*` header SHALL reach the backend. The system SHALL always strip
+client-supplied `X-SSL-Client-*` headers first.
 
 #### Scenario: Verified client certificate is forwarded
 - **WHEN** a request is proxied over a connection carrying a verified client certificate on a `required` or
@@ -290,8 +289,7 @@ The system SHALL support declaring a backend as gRPC via `VIRTUAL_PROTO=grpc` (p
 The system SHALL support structured per-host and global configuration overrides layered onto the generated
 routes. An override MAY inject response headers for a host; a `default` override SHALL apply to hosts without a
 host-specific override. A host-specific override SHALL take precedence over the `default` one. Overrides SHALL
-apply to routes regardless of their source (discovery or static config). Additionally, a static-config route
-with the same host and path SHALL replace the discovered route for that host/path.
+apply to routes regardless of their source (discovery or static config).
 
 #### Scenario: Per-host response header is injected
 - **WHEN** an override for `app.local` adds a response header
@@ -305,25 +303,38 @@ with the same host and path SHALL replace the discovered route for that host/pat
 - **WHEN** both a `default` and an `app.local` override are configured
 - **THEN** `app.local` uses its host-specific headers, not the default set
 
+### Requirement: Static route replaces a discovered route
+A static-config route with the same host and path as a discovered route SHALL replace the discovered route for
+that host/path.
+
 #### Scenario: Static route replaces a generated route
 - **WHEN** a static-config route declares the same host and path as a discovered route
 - **THEN** the static route definition is used instead of the discovered one
 
 ### Requirement: Per-cluster session affinity
 The system SHALL support opt-in client-affinity ("sticky sessions") per cluster, configurable via the
-`DOCKYARP_AFFINITY` label with one of three values: `ip-hash` (also `true`), `cookie`, or `custom-header`.
-When `DOCKYARP_AFFINITY` is absent, the system SHALL fall back to translating the nginx-proxy compatibility
-`loadbalance` directive (`com.github.nginx-proxy.nginx-proxy.loadbalance`): a value of `ip_hash` or a `hash`
-directive (with or without arguments) SHALL be treated as `ip-hash`; no other `loadbalance` value SHALL be
-translated to any affinity policy (nginx has no equivalent for `cookie`/`custom-header`, since open-source
-nginx — which nginx-proxy is built on — has no cookie-based sticky-session mechanism at all). When affinity is
-not enabled, cluster behavior SHALL be unchanged (destinations selected purely by the configured
-load-balancing policy, as today). The system SHALL also support enabling affinity via `StaticConfig`'s
-per-cluster `Affinity` field, with the same three values, reachable the same way as the Docker label path.
+`DOCKYARP_AFFINITY` label with one of three values: `ip-hash` (also `true`), `cookie`, or `custom-header`. When
+affinity is not enabled, cluster behavior SHALL be unchanged (destinations selected purely by the configured
+load-balancing policy). The system SHALL also support enabling affinity via `StaticConfig`'s per-cluster
+`Affinity` field, with the same three values.
 
 #### Scenario: Enabled via the native label
 - **WHEN** a container sets `DOCKYARP_AFFINITY=ip-hash` (or `true`)
 - **THEN** its cluster uses client-IP-hash affinity
+
+#### Scenario: Disabled by default, no behavior change
+- **WHEN** a cluster declares no `DOCKYARP_AFFINITY` and no `ip_hash`/`hash` `loadbalance` directive
+- **THEN** its destinations are selected purely by the configured load-balancing policy, unchanged from today
+
+#### Scenario: Reachable from static configuration
+- **WHEN** a `StaticConfig` cluster entry sets its `Affinity` field to `cookie`
+- **THEN** that cluster uses the cookie-based affinity policy, the same as the Docker label path
+
+### Requirement: nginx-proxy loadbalance affinity translation
+When `DOCKYARP_AFFINITY` is absent, the system SHALL fall back to translating the nginx-proxy compatibility
+`loadbalance` directive (`com.github.nginx-proxy.nginx-proxy.loadbalance`): `ip_hash` or a `hash` directive (with
+or without arguments) SHALL be treated as `ip-hash`; no other `loadbalance` value SHALL be translated to any
+affinity policy, since open-source nginx has no equivalent of `cookie`/`custom-header`.
 
 #### Scenario: Enabled via the nginx-proxy compat label
 - **WHEN** a container sets `com.github.nginx-proxy.nginx-proxy.loadbalance` to `ip_hash;` or
@@ -335,20 +346,11 @@ per-cluster `Affinity` field, with the same three values, reachable the same way
 - **THEN** affinity is disabled for that cluster (the native label wins, matching the existing
   `DOCKYARP_LB`/`loadbalance` precedence pattern)
 
-#### Scenario: Disabled by default, no behavior change
-- **WHEN** a cluster declares no `DOCKYARP_AFFINITY` and no `ip_hash`/`hash` `loadbalance` directive
-- **THEN** its destinations are selected purely by the configured load-balancing policy, unchanged from today
-
-#### Scenario: Reachable from static configuration
-- **WHEN** a `StaticConfig` cluster entry sets its `Affinity` field to `cookie`
-- **THEN** that cluster uses the cookie-based affinity policy, the same as the Docker label path
-
 ### Requirement: Client-IP-hash affinity policy
 The `ip-hash` policy SHALL deterministically select the same destination for requests carrying the same client
-IP, using a hash of the first 3 octets of an IPv4 address (or the full address for IPv6) — matching nginx's own
-`ip_hash` algorithm, so that clients from the same dynamic-IP /24 subnet remain stable on one destination.
-This mechanism SHALL require no cookie, no response header, and no client-side state: it SHALL have an effect
-from a client's very first request, and SHALL NOT depend on Data Protection or any encrypted payload.
+IP, hashing the first 3 octets of an IPv4 address (or the full IPv6 address), like nginx's own `ip_hash`. It
+SHALL require no cookie, no response header, and no client-side state: it SHALL take effect from a client's very
+first request, and SHALL NOT depend on Data Protection or any encrypted payload.
 
 #### Scenario: Repeated requests from one client stick to one destination
 - **WHEN** `ip-hash` affinity is enabled for a cluster with multiple healthy destinations and a client sends
@@ -369,13 +371,10 @@ from a client's very first request, and SHALL NOT depend on Data Protection or a
   policy, rather than the request failing
 
 ### Requirement: Cookie and custom-header affinity require Data Protection, degrading gracefully when absent
-The `cookie` and `custom-header` policies encrypt the affinity key via ASP.NET Core Data Protection (YARP's
-built-in `Cookie`/`CustomHeader` policies). When a cluster requests one of these two policies and
-`DataProtection:CertificatePath` is not configured, the system SHALL NOT apply that affinity policy — the
-cluster SHALL be served exactly as if no affinity were configured (ordinary load-balancing, route otherwise
-unaffected) — and SHALL report the situation at Error severity, distinct from the Warning severity used for
-other unsupported/invalid per-container configuration, since silently downgrading to an unencrypted or
-unprotected cookie/header would defeat the security property the operator explicitly opted into.
+The `cookie` and `custom-header` policies encrypt the affinity key via ASP.NET Core Data Protection. When a
+cluster requests one of them and `DataProtection:CertificatePath` is not configured, the system SHALL NOT apply
+that policy; the cluster SHALL be served exactly as if no affinity were configured, and the system SHALL report
+the situation at Error severity rather than the Warning used for other invalid per-container configuration.
 
 #### Scenario: Cookie affinity applied when Data Protection is configured
 - **WHEN** a cluster requests `cookie` affinity and `DataProtection:CertificatePath` is configured
