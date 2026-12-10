@@ -20,7 +20,9 @@ public static class AdminEndpointMapping
 
         app.MapAdminApi(options.Host);
 
-        IEndpointConventionBuilder metrics = app.MapPrometheusScrapingEndpoint();
+        // Scrapes are frequent and carry no client activity, so they stay out of the access log.
+        IEndpointConventionBuilder metrics = app.MapPrometheusScrapingEndpoint()
+            .WithMetadata(AccessLogExclusion.Instance);
         if (options.Host is { Length: > 0 } host)
         {
             metrics.RequireHost(host);

@@ -29,27 +29,34 @@ public sealed class AccessLogMiddleware(AccessLogOptions options, ILogger<Access
         }
         finally
         {
-            double elapsedMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            if (options.Fields is { Length: > 0 } fields)
+            // Decided after the pipeline so it holds wherever routing runs.
+            if (context.GetEndpoint()?.Metadata.GetMetadata<AccessLogExclusion>() is null)
             {
-                // Operator-selected field template: emit exactly the configured fields, structured.
-                IReadOnlyList<KeyValuePair<string, object>> selected =
-                    AccessLogFields.Select(AccessLogFields.Build(context, elapsedMs), fields);
-                logger.Log(LogLevel.Information, default, selected, null, AccessLogFields.Format);
-            }
-            else
-            {
-                HttpRequest request = context.Request;
-                AccessLog.Request(
-                    logger,
-                    request.Method,
-                    request.Scheme,
-                    request.Host.Host,
-                    request.Path,
-                    context.Response.StatusCode,
-                    elapsedMs);
+                Write(context, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             }
         }
+    }
+
+    private void Write(HttpContext context, double elapsedMs)
+    {
+        if (options.Fields is { Length: > 0 } fields)
+        {
+            // Operator-selected field template: emit exactly the configured fields, structured.
+            IReadOnlyList<KeyValuePair<string, object>> selected =
+                AccessLogFields.Select(AccessLogFields.Build(context, elapsedMs), fields);
+            logger.Log(LogLevel.Information, default, selected, null, AccessLogFields.Format);
+            return;
+        }
+
+        HttpRequest request = context.Request;
+        AccessLog.Request(
+            logger,
+            request.Method,
+            request.Scheme,
+            request.Host.Host,
+            request.Path,
+            context.Response.StatusCode,
+            elapsedMs);
     }
 
     private bool IsExcluded(PathString path) =>

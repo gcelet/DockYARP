@@ -102,8 +102,12 @@ DockYARP terminates TLS and can obtain certificates automatically.
 - **Metrics**: `GET /metrics` exposes Prometheus metrics (active route/cluster counts, and more) for scraping.
 - **Access log**: one structured entry per handled request. The field catalog is `Method`, `Scheme`, `Host`,
   `Path`, `Query`, `Protocol`, `RemoteIp`, `UserAgent`, `Referer`, `StatusCode`, `ElapsedMs`. Configure with
-  `AccessLog:Enabled`, `AccessLog:ExcludedPathPrefixes` (default `/metrics`, `/api`), and `AccessLog:Fields`
+  `AccessLog:Enabled`, `AccessLog:ExcludedPathPrefixes` (none by default), and `AccessLog:Fields`
   (an ordered selection — the structured analog of nginx `LOG_FORMAT`). Text or JSON, per the logging provider.
+  Every proxied request is logged whatever its path, including a backend's `/api/...`; admin API and dashboard
+  calls are logged too, so a rejected API key is visible. Only DockYarp's own `/metrics` scrape endpoint is left
+  out. `RemoteIp` writes an IPv4 client as plain IPv4 (`203.0.113.7`, not `::ffff:203.0.113.7`), which suits
+  log-based tools such as CrowdSec or fail2ban.
 
 ## Admin API
 
