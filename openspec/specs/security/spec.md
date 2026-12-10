@@ -1,21 +1,16 @@
 # security Specification
 
 ## Purpose
-TBD - created by archiving change add-security-middleware. Update Purpose after archive.
+Defines the request-level protections DockYarp applies before proxying: HTTP-to-HTTPS enforcement and certificate
+trust policies, security response headers and HSTS, Basic Auth (labels and htpasswd files), client-certificate
+enforcement, internal-only network access, and control of the `Server` header.
 ## Requirements
 ### Requirement: HTTPS enforcement
 The system SHALL redirect an HTTP request to HTTPS when the matched route's TLS metadata selects a
 redirecting HTTPS method (`redirect` or `nohttp`) **and** a certificate is available for the host,
 preserving the host and path. The redirect target SHALL use the route's external HTTPS port
-(`EXTERNAL_HTTPS_PORT`) when the route declares one, and otherwise the default HTTPS port (omitting an explicit
-port). The redirect SHALL use status 308 (permanent, method-preserving) so that a
-non-GET request keeps its method and body on replay. A `noredirect` or `nohttps` method SHALL never redirect.
-By default a host with no available certificate SHALL be served over HTTP without a redirect; when
-`Security:EnableHttpOnMissingCert` is `false`, a redirecting host SHALL be redirected even when no certificate
-is available. When `Security:TrustDefaultCert` is `false`, an HTTPS request to a host that has no real
-certificate SHALL be refused with status 500 rather than served via the default certificate. The
-`EnableHttpOnMissingCert` and `TrustDefaultCert` policies MAY be overridden per host: a route's TLS metadata
-value (from `ENABLE_HTTP_ON_MISSING_CERT` / `TRUST_DEFAULT_CERT`) SHALL take precedence over the global default.
+(`EXTERNAL_HTTPS_PORT`) when the route declares one, and otherwise the default HTTPS port. The redirect SHALL use
+status 308 (method-preserving). A `noredirect` or `nohttps` method SHALL never redirect.
 
 #### Scenario: HTTP redirected to HTTPS for an enforced host
 - **WHEN** an HTTP request targets a host whose route selects `redirect` and a certificate is available for the host
@@ -29,6 +24,16 @@ value (from `ENABLE_HTTP_ON_MISSING_CERT` / `TRUST_DEFAULT_CERT`) SHALL take pre
 #### Scenario: No redirect when enforcement is off
 - **WHEN** an HTTP request targets a host whose route selects `noredirect`
 - **THEN** the request is served over HTTP without a redirect
+
+#### Scenario: Non-GET request keeps its method on redirect
+- **WHEN** a non-GET HTTP request (e.g. POST) is redirected to HTTPS for an enforced host
+- **THEN** the redirect status is 308 and the client repeats the request with the same method
+
+### Requirement: HTTP on missing certificate
+By default a host with no available certificate SHALL be served over HTTP without a redirect. When
+`Security:EnableHttpOnMissingCert` is `false`, a redirecting host SHALL be redirected even when no certificate is
+available. A route's `ENABLE_HTTP_ON_MISSING_CERT` value MAY override this policy per host and SHALL take
+precedence over the global default.
 
 #### Scenario: No redirect until a certificate is available
 - **WHEN** an HTTP request targets a host whose route selects `redirect` but no certificate is available yet
@@ -44,6 +49,11 @@ value (from `ENABLE_HTTP_ON_MISSING_CERT` / `TRUST_DEFAULT_CERT`) SHALL take pre
   `ENABLE_HTTP_ON_MISSING_CERT=false`, and no certificate is available for it
 - **THEN** the response redirects to the HTTPS URL (the per-host value wins)
 
+### Requirement: Untrusted default certificate
+When `Security:TrustDefaultCert` is `false`, an HTTPS request to a host that has no real certificate SHALL be
+refused with status 500 rather than served via the default certificate. A route's `TRUST_DEFAULT_CERT` value MAY
+override this policy per host and SHALL take precedence over the global default.
+
 #### Scenario: HTTPS refused for an untrusted default certificate
 - **WHEN** `Security:TrustDefaultCert` is `false` and an HTTPS request targets a host that has no real certificate
 - **THEN** the request is refused with status 500
@@ -52,10 +62,6 @@ value (from `ENABLE_HTTP_ON_MISSING_CERT` / `TRUST_DEFAULT_CERT`) SHALL take pre
 - **WHEN** the global `Security:TrustDefaultCert` is `true` but a host declares `TRUST_DEFAULT_CERT=false`, and an
   HTTPS request targets it with no real certificate
 - **THEN** the request is refused with status 500 (the per-host value wins)
-
-#### Scenario: Non-GET request keeps its method on redirect
-- **WHEN** a non-GET HTTP request (e.g. POST) is redirected to HTTPS for an enforced host
-- **THEN** the redirect status is 308 and the client repeats the request with the same method
 
 ### Requirement: Route Basic Auth
 The system SHALL protect a route that carries Basic Auth credentials, rejecting requests with missing or
@@ -160,11 +166,10 @@ when one is provided, so it does not disclose the underlying server technology.
 - **THEN** the response `Server` header equals the configured value
 
 ### Requirement: Internal-only network access
-The system SHALL allow a route to be restricted to internal client networks (`NETWORK_ACCESS=internal`). For
-such a route, the system SHALL return HTTP 403 when the client IP is not within the configured set of internal
-ranges, and SHALL serve the request when it is. The internal ranges SHALL be configurable, defaulting to the
-common private ranges. The client IP SHALL be the request's direct connection address, and an address that
-cannot be determined SHALL be treated as external (fail closed). Routes not marked internal-only SHALL be
+The system SHALL allow a route to be restricted to internal client networks (`NETWORK_ACCESS=internal`): it SHALL
+return 403 when the client IP is outside the configured internal ranges and SHALL serve the request otherwise.
+The ranges SHALL be configurable, defaulting to the common private ranges. The client IP SHALL be the direct
+connection address; an address that cannot be determined SHALL be treated as external. Other routes SHALL be
 unaffected.
 
 #### Scenario: External client is denied
@@ -188,11 +193,10 @@ unaffected.
 
 ### Requirement: File-based Basic Auth (htpasswd)
 The system SHALL support Basic Auth credentials loaded from mounted Apache htpasswd files, in addition to label
-credentials. A file named for a host SHALL protect that host, and a file named for a host and a path SHALL
-protect only that path. The system SHALL verify credentials against bcrypt, Apache apr1, and SHA1 (`{SHA}`)
-password hashes, and SHALL reject unrecognized hash formats. A request SHALL be authorized when it matches either
-a label credential or any htpasswd entry for the route; a route with no credential from either source SHALL
-remain open. Credentials SHALL NOT be logged.
+credentials. A file named for a host SHALL protect that host; one named for a host and a path SHALL protect only
+that path. The system SHALL verify bcrypt, apr1, and SHA1 (`{SHA}`) hashes and SHALL reject unrecognized hash
+formats. A request matching a label credential or any htpasswd entry SHALL be authorized; a route with neither
+SHALL remain open. Credentials SHALL NOT be logged.
 
 #### Scenario: htpasswd protects a host
 - **WHEN** an htpasswd file exists for a host and a request arrives without valid credentials
