@@ -193,6 +193,34 @@ public sealed class AcmeHttpClientTests
     }
 
     [Test]
+    public async Task GetAuthorization_WithAnUnknownTokenlessChallenge_StillDeserializes()
+    {
+        // Shape of the Let's Encrypt staging authorization that broke every order: an extra challenge type
+        // (dns-persist-01 draft) with no "token" next to the token-based ones.
+        const string AuthorizationJson = """
+            {"status":"pending","identifier":{"type":"dns","value":"app.example.com"},"challenges":[
+              {"type":"http-01","url":"https://acme.example/chall/h","status":"pending","token":"tok-http"},
+              {"type":"dns-01","url":"https://acme.example/chall/d","status":"pending","token":"tok-dns"},
+              {"type":"dns-persist-01","url":"https://acme.example/chall/p","status":"pending","issuer-domain-names":["letsencrypt.org"]}
+            ]}
+            """;
+        QueueHandler handler = new(
+        [
+            _ => JsonResponse(HttpStatusCode.OK, DirectoryJson, nonce: null),
+            _ => NonceOnly("nonce-A"),
+            _ => JsonResponse(HttpStatusCode.OK, AuthorizationJson, "nonce-B"),
+        ]);
+        AcmeHttpClient client = NewClient(handler);
+
+        AcmePollResult<AcmeAuthorization> result =
+            await client.GetAuthorizationAsync("https://acme.example/authz/1", CancellationToken.None);
+
+        result.Resource.Challenges.Should().HaveCount(3);
+        result.Resource.Challenges[2].Type.Should().Be("dns-persist-01");
+        result.Resource.Challenges[2].Token.Should().BeNull();
+    }
+
+    [Test]
     public async Task RevokeCertificate_SignsAndPostsWhenTheDirectoryAdvertisesRevocation()
     {
         QueueHandler handler = new(
