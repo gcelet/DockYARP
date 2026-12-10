@@ -111,6 +111,13 @@ immediately. Authorization/order status polling also honors a `Retry-After` from
 the fixed 2s default. Deliberately scoped to `rateLimited` only — other error types still fail immediately
 even if they happen to carry a `Retry-After`, since retrying wouldn't fix them.
 
+**Unknown challenge types** (`fix-acme-unknown-challenge-types`, resolved): a CA may offer challenge types
+DockYarp does not support, including token-less ones such as Let's Encrypt's `dns-persist-01` (this broke every
+order against Let's Encrypt staging until fixed). They are ignored: `AcmeChallenge` only requires `type` and
+`url`, and `AcmeChallengeSelector` picks the first challenge of the host's configured type (`http-01` / `dns-01`)
+that carries a token. If none is offered, only that host fails, with an error naming the host, the wanted type
+and the offered types. DockYarp never silently switches to another challenge type.
+
 **Real known gaps**, from a completeness audit against RFC 8555 (not guessed), ranked by real severity for
 DockYarp's actual goal — a transparent nginx-proxy replacement, where **Let's Encrypt, not step-ca, is the
 realistic default CA** for most operators (this doc's own first assessment of the gaps below under-weighted

@@ -2,7 +2,6 @@ namespace DockYarp.Tls;
 
 using System;
 using System.IO.Abstractions;
-using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -54,7 +53,7 @@ public sealed class AcmeClient(
         }
         else
         {
-            await CompleteHttpChallengeAsync(context, authorization, cancellationToken).ConfigureAwait(false);
+            await CompleteHttpChallengeAsync(context, authorization, host, cancellationToken).ConfigureAwait(false);
         }
 
         byte[] csr = BuildCsr(host, leafKey);
@@ -94,9 +93,10 @@ public sealed class AcmeClient(
         await acme.RevokeCertificateAsync(certificate.RawData, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task CompleteHttpChallengeAsync(ChallengeContext context, AcmeAuthorization authorization, CancellationToken cancellationToken)
+    private async Task CompleteHttpChallengeAsync(
+        ChallengeContext context, AcmeAuthorization authorization, string host, CancellationToken cancellationToken)
     {
-        AcmeChallenge challenge = authorization.Challenges.First(c => c.Type == "http-01");
+        AcmeUsableChallenge challenge = AcmeChallengeSelector.Select(authorization, "http-01", host);
         string keyAuthorization = AcmeJws.KeyAuthorization(challenge.Token, context.AccountKey);
         challenges.Set(challenge.Token, keyAuthorization);
         try
@@ -112,7 +112,7 @@ public sealed class AcmeClient(
 
     private async Task CompleteDnsChallengeAsync(ChallengeContext context, AcmeAuthorization authorization, string host, CancellationToken cancellationToken)
     {
-        AcmeChallenge challenge = authorization.Challenges.First(c => c.Type == "dns-01");
+        AcmeUsableChallenge challenge = AcmeChallengeSelector.Select(authorization, "dns-01", host);
         string baseDomain = host.StartsWith("*.", StringComparison.Ordinal) ? host[2..] : host;
         string fqdn = $"_acme-challenge.{baseDomain}";
         string txtValue = AcmeJws.Dns01TxtValue(challenge.Token, context.AccountKey);
