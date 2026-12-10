@@ -1,7 +1,9 @@
 # docker-discovery Specification
 
 ## Purpose
-TBD - created by archiving change add-docker-discovery. Update Purpose after archive.
+Defines how DockYarp discovers Docker containers and turns them into routes: the event subscription and
+reconciliation loop, daemon connectivity, the label/environment schema (nginx-proxy compatible plus `DOCKYARP_*`),
+health-aware and network-aware endpoint selection, and the mapping of each container to the routing model.
 ## Requirements
 ### Requirement: Docker events subscription
 The system SHALL subscribe to the Docker daemon event stream and react to container `start`, `stop`,
@@ -36,13 +38,11 @@ from their labels, independently of any future events.
 - **THEN** discovery routes it during startup without waiting for a new Docker event
 
 ### Requirement: Debounced event reconciliation
-The system SHALL coalesce a burst of Docker lifecycle events that arrive close together into a single
-reconciliation: after an event it SHALL wait a quiet window (`Docker:ReconcileDebounceMin`, extended by each
-further event) before reconciling, and SHALL never defer the reconcile longer than a hard cap
-(`Docker:ReconcileDebounceMax`) measured from the first event of the burst. A single event with no other
-event in the quiet window SHALL still reconcile within that window. Startup and post-reconnect
-reconciliations are not event-driven and SHALL remain immediate. Setting `Docker:ReconcileDebounceMin` to
-zero SHALL disable debouncing, reconciling once per event.
+The system SHALL coalesce a burst of Docker lifecycle events into a single reconciliation: after an event it SHALL
+wait a quiet window (`Docker:ReconcileDebounceMin`, extended by each further event), and SHALL never defer the
+reconcile longer than `Docker:ReconcileDebounceMax` from the burst's first event. A lone event SHALL still
+reconcile within the window. Startup and post-reconnect reconciliations SHALL remain immediate. A zero
+`Docker:ReconcileDebounceMin` SHALL disable debouncing.
 
 #### Scenario: Burst coalesced into one reconcile
 - **WHEN** several container lifecycle events arrive within the debounce window
@@ -57,11 +57,11 @@ zero SHALL disable debouncing, reconciling once per event.
 - **THEN** a reconciliation runs at the cap rather than being deferred indefinitely
 
 ### Requirement: Remote daemon TLS
-When the Docker endpoint is a `tcp://` URL and a certificate directory (`Docker:CertPath`, holding `ca.pem`,
-`cert.pem`, `key.pem`) is configured, the system SHALL connect to the daemon presenting the client certificate
-(`cert.pem` + `key.pem`). When `Docker:TlsVerify` is `true`, it SHALL validate the daemon's certificate against
-the configured CA (`ca.pem`) using custom root trust and reject a daemon whose certificate does not chain to it.
-A unix-socket or named-pipe endpoint, or an endpoint with no `Docker:CertPath`, SHALL connect unchanged.
+When the Docker endpoint is a `tcp://` URL and `Docker:CertPath` (holding `ca.pem`, `cert.pem`, `key.pem`) is
+configured, the system SHALL connect to the daemon presenting the client certificate (`cert.pem` + `key.pem`).
+When `Docker:TlsVerify` is `true`, it SHALL validate the daemon's certificate against `ca.pem` (custom root trust)
+and reject a daemon whose certificate does not chain to it. A unix-socket or named-pipe endpoint, or one with no
+`Docker:CertPath`, SHALL connect unchanged.
 
 #### Scenario: TLS daemon connection uses the client certificate
 - **WHEN** a `tcp://` endpoint is configured with a `Docker:CertPath` containing a client certificate
@@ -78,10 +78,9 @@ A unix-socket or named-pipe endpoint, or an endpoint with no `Docker:CertPath`, 
 ### Requirement: Label schema and parsing
 The system SHALL parse nginx-proxy-compatible configuration (`VIRTUAL_HOST`, `VIRTUAL_PORT`, `VIRTUAL_PATH`,
 `LETSENCRYPT_HOST`, `LETSENCRYPT_EMAIL`) and `DOCKYARP_*` settings from a container's **environment variables**
-and **labels** into a strongly-typed configuration object, applying documented defaults (e.g. a default target
-port when `VIRTUAL_PORT` is absent). When a value is set as both an environment variable and a label, the
-**environment variable SHALL take precedence** (environment variables are nginx-proxy's canonical channel; the
-label is the fallback).
+and **labels** into a strongly-typed configuration object, applying documented defaults. When a value is set as
+both an environment variable and a label, the **environment variable SHALL take precedence** (nginx-proxy's
+canonical channel).
 
 #### Scenario: Host and port produce a routable target
 - **WHEN** a container declares `VIRTUAL_HOST=app.local` and `VIRTUAL_PORT=8080`
@@ -213,18 +212,8 @@ that becomes healthy is added and one that becomes unhealthy is removed.
 The system SHALL select the container address to forward to from the container's Docker networks: when a
 preferred network is configured and the container is attached to it, that network's IP SHALL be used;
 otherwise the system SHALL choose deterministically among the container's networks and SHALL skip the Swarm
-`ingress` network. The reachable set of networks SHALL be `Docker:ProxyNetworks` when configured; when it is
-not configured, the system SHALL detect the proxy's own attached networks (by inspecting its own container,
-resolved from `HOSTNAME`) and use those as the reachable set, falling back to reachability-unaware selection
-when self-detection is not possible. When a reachable set is known, the deterministic choice SHALL be
-restricted to networks the proxy shares (reachable), and a container reachable on no shared network SHALL be
-skipped with a warning rather than routed to an unreachable address. When no network address is available and
-no reachable set is known, the system SHALL fall back to the container name.
-
-Within the chosen network, the system SHALL forward to the container's IPv4 address by default, or to its IPv6
-address when `Docker:PreferIpv6` is enabled. Exactly **one** address family SHALL be selected (never both, to avoid
-duplicate endpoints); when the preferred family is absent on the chosen network, the system SHALL fall back to the
-other family, so a backend that has only an IPv6 address is still routable.
+`ingress` network. When no network address is available and no reachable set is known, the system SHALL fall
+back to the container name.
 
 #### Scenario: Preferred network is used
 - **WHEN** a container is attached to `frontend` (10.0.1.2) and `backend` (10.0.2.2) and the preferred network is `backend`
@@ -238,6 +227,13 @@ other family, so a backend that has only an IPv6 address is still routable.
 - **WHEN** a container is attached to several networks with no preferred network configured
 - **THEN** the same network's IP is chosen on every reconciliation (ordinal by network name)
 
+### Requirement: Reachable network restriction
+The reachable set of networks SHALL be `Docker:ProxyNetworks` when configured; otherwise the system SHALL detect
+the proxy's own attached networks (inspecting its own container, resolved from `HOSTNAME`), falling back to
+reachability-unaware selection when self-detection is not possible. When a reachable set is known, the network
+choice SHALL be restricted to networks the proxy shares, and a container reachable on no shared network SHALL be
+skipped with a warning.
+
 #### Scenario: Shared reachable network is selected across multiple networks
 - **WHEN** a container is attached to several networks, no preferred network is configured, and
   `Docker:ProxyNetworks` lists one of those networks
@@ -250,6 +246,12 @@ other family, so a backend that has only an IPv6 address is still routable.
 #### Scenario: Reachable set defaults to the proxy's own networks
 - **WHEN** `Docker:ProxyNetworks` is not configured
 - **THEN** the reachable set is the proxy's own attached networks, detected by inspecting its own container
+
+### Requirement: Address family selection
+Within the chosen network, the system SHALL forward to the container's IPv4 address by default, or to its IPv6
+address when `Docker:PreferIpv6` is enabled. Exactly **one** address family SHALL be selected (never both, to avoid
+duplicate endpoints); when the preferred family is absent on the chosen network, the system SHALL fall back to the
+other family.
 
 #### Scenario: IPv4 is used by default
 - **WHEN** the chosen network has both an IPv4 and an IPv6 address and `Docker:PreferIpv6` is not enabled
@@ -333,9 +335,8 @@ warning).
 The system SHALL read `VIRTUAL_HOST_MULTIPORTS` (a YAML mapping of host → path → `{ port, proto, dest }`) and
 map each entry to a route matching that host and path and a cluster targeting the container on the entry's
 port and scheme (default `http`). Container-level attributes (auth, load balancing, priority, timeout, body
-size, client-certificate requirement, and TLS when the host is a `LETSENCRYPT_HOST`) SHALL apply to the
-generated routes. Invalid YAML SHALL be ignored with a warning. A container without the label keeps the
-classic `VIRTUAL_HOST` mapping.
+size, client-certificate requirement, TLS for a `LETSENCRYPT_HOST`) SHALL apply to the generated routes.
+Invalid YAML SHALL be ignored with a warning.
 
 #### Scenario: Multiple ports on one host
 - **WHEN** a container declares `VIRTUAL_HOST_MULTIPORTS` mapping `app.local` `/` → port 8080 and `/api` → port 9000
@@ -350,12 +351,11 @@ classic `VIRTUAL_HOST` mapping.
 - **THEN** no multiports routes are created for it and the problem is reported
 
 ### Requirement: Container discovery filters
-The system SHALL support restricting the set of discovered containers using Docker-native inclusion filters,
-configured via `Docker:ContainerFilters` as a map of Docker filter key (e.g. `label`, `name`, `network`) to
-one or more values. Values within one key SHALL be OR-combined and distinct keys SHALL be AND-combined (Docker
-filter semantics). The filter SHALL be applied to the authoritative container listing used by every
-reconciliation pass, so only containers matching the configured filters are considered for routing. When no
-filter is configured, discovery SHALL consider all running containers, unchanged from prior behavior.
+The system SHALL support restricting discovered containers with Docker-native inclusion filters, configured via
+`Docker:ContainerFilters` as a map of Docker filter key (e.g. `label`, `name`, `network`) to one or more values.
+Values within one key SHALL be OR-combined and distinct keys SHALL be AND-combined. The filter SHALL be applied
+to the container listing used by every reconciliation pass. With no filter configured, discovery SHALL consider
+all running containers.
 
 #### Scenario: Label filter restricts the discovered set
 - **WHEN** `Docker:ContainerFilters` restricts discovery to `label=dockyarp.enable=true`
@@ -392,12 +392,19 @@ with a warning rather than routed.
 ### Requirement: nginx-proxy label-namespace aliases
 The system SHALL recognize the nginx-proxy namespaced labels
 `com.github.nginx-proxy.nginx-proxy.ssl_verify_client` and `com.github.nginx-proxy.nginx-proxy.loadbalance` as
-aliases for the corresponding per-route settings, translating their nginx-flavored values: `ssl_verify_client`
-`on`→required / `optional`(`_no_ca`)→optional / otherwise none; `loadbalance` a DockYarp policy name or a clean
-nginx directive (`least_conn`→least-requests, `random`, `round_robin`) → that load-balancing policy, while a
-hashing directive is treated as unset (session affinity is out of scope). When both the DockYarp-native key
-(`DOCKYARP_CLIENT_CERT` / `DOCKYARP_LB`) and the namespaced label are present, the **DockYarp-native value SHALL
-take precedence**.
+aliases for the corresponding per-route settings, translating their nginx-flavored values. When both the
+DockYarp-native key (`DOCKYARP_CLIENT_CERT` / `DOCKYARP_LB`) and the namespaced label are present, the
+**DockYarp-native value SHALL take precedence**.
+
+#### Scenario: ssl_verify_client values are translated
+- **WHEN** a container sets `com.github.nginx-proxy.nginx-proxy.ssl_verify_client`
+- **THEN** `on` maps to `required`, `optional` and `optional_no_ca` map to `optional`, and any other value to none
+
+#### Scenario: loadbalance values are translated
+- **WHEN** a container sets `com.github.nginx-proxy.nginx-proxy.loadbalance`
+- **THEN** a DockYarp policy name or a clean nginx directive (`least_conn` → least-requests, `random`,
+  `round_robin`) selects that load-balancing policy, while a hashing directive leaves the load-balancing policy
+  unset
 
 #### Scenario: ssl_verify_client alias sets the client-certificate requirement
 - **WHEN** a container sets `com.github.nginx-proxy.nginx-proxy.ssl_verify_client=optional`
