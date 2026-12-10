@@ -27,6 +27,16 @@ public abstract class E2ETestBase
         return request;
     }
 
+    /// <summary>Builds an authenticated admin API GET request.</summary>
+    /// <param name="path">The admin API path, e.g. <c>/api/clusters</c>.</param>
+    /// <returns>A fresh request message carrying the admin API key.</returns>
+    protected static HttpRequestMessage AdminGet(string path)
+    {
+        HttpRequestMessage request = new(HttpMethod.Get, path);
+        request.Headers.Add("X-Api-Key", AspireAppHostFixture.ApiKey);
+        return request;
+    }
+
     /// <summary>Sends requests through the proxy client until <paramref name="accept"/> holds or it times out.</summary>
     /// <param name="factory">Creates a new request per attempt (a request cannot be resent).</param>
     /// <param name="accept">Predicate deciding whether a response is the awaited one.</param>

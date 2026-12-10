@@ -26,7 +26,8 @@ runtime behavior through the real proxy.
 | · `ForwardedHeaders_ArePropagated` | `X-Forwarded-*` reach the backend. |
 | · `UnknownHost_RoutesToDefaultBackend` | Unknown host → the default backend. |
 | · `UnhealthyBackend_IsExcluded` | A Docker-unhealthy container is excluded from routing. |
-| **RoutingTests** · `PathRewrite_StripsPrefix` | `VIRTUAL_PATH` + `VIRTUAL_DEST=/` strips the prefix before forwarding. |
+| **RoutingTests** · `DeadSibling_IsFailedOverWithoutBadGateway` | Two discovered containers share one `VIRTUAL_HOST`, one on a port nothing listens on: every request is served by the live one (connect failover + passive exclusion wired into the live proxy pipeline), never a `502`. The admin API is polled first so the dead endpoint is provably in the cluster. |
+| · `PathRewrite_StripsPrefix` | `VIRTUAL_PATH` + `VIRTUAL_DEST=/` strips the prefix before forwarding. |
 | · `MultiPort_RoutesPerPath` | `VIRTUAL_HOST_MULTIPORTS` routes per path to different container ports. |
 | · `Affinity_StickyClientRoutesToSameBackend` | `DOCKYARP_AFFINITY=ip-hash` sticks one client to one replica — proves the custom `ISessionAffinityPolicy` is wired into the live DI/middleware pipeline with a real client IP, which unit/integration cannot. |
 | **EnvVarConfigTests** · `EnvOnlyBackend_IsDiscoveredAndProxied` | Config via environment variables (no labels). |

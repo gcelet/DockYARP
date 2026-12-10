@@ -45,13 +45,6 @@ public sealed class AdminApiTests : E2ETestBase
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
-    private static HttpRequestMessage AdminGet(string path)
-    {
-        HttpRequestMessage request = new(HttpMethod.Get, path);
-        request.Headers.Add("X-Api-Key", AspireAppHostFixture.ApiKey);
-        return request;
-    }
-
     private static bool ContainsHost(JsonElement routes, string host) =>
         routes.ValueKind == JsonValueKind.Array
         && routes.EnumerateArray().Any(route =>

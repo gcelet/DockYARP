@@ -298,27 +298,25 @@ public static class YarpConfigMapper
             _ => LoadBalancingPolicies.RoundRobin,
         };
 
-    private static YarpHealthCheck? BuildHealth(CoreHealthCheck? health)
-    {
-        if (health is null)
+    // Passive health is on for every cluster (nginx-proxy parity: a destination refusing connections leaves rotation
+    // for fail_timeout); active probing stays opt-in through the core model.
+    private static YarpHealthCheck BuildHealth(CoreHealthCheck? health) =>
+        new()
         {
-            return null;
-        }
-
-        return new YarpHealthCheck
-        {
-            Active = new ActiveHealthCheckConfig
-            {
-                Enabled = health.ActiveEnabled,
-                Interval = health.Interval,
-                Path = health.Path,
-                Policy = "ConsecutiveFailures",
-            },
+            Active = health is null
+                ? null
+                : new ActiveHealthCheckConfig
+                {
+                    Enabled = health.ActiveEnabled,
+                    Interval = health.Interval,
+                    Path = health.Path,
+                    Policy = "ConsecutiveFailures",
+                },
             Passive = new PassiveHealthCheckConfig
             {
                 Enabled = true,
-                Policy = "TransportFailureRate",
+                Policy = ConnectFailurePassiveHealthPolicy.PolicyName,
+                ReactivationPeriod = ConnectFailurePassiveHealthPolicy.DefaultReactivationPeriod,
             },
         };
-    }
 }

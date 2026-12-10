@@ -12,6 +12,28 @@ using AwesomeAssertions;
 [Category("EndToEnd")]
 public sealed class RoutingTests : E2ETestBase
 {
+    /// <summary>
+    /// Two containers share <c>failover.local</c> but one declares a port nothing listens on: every request is still
+    /// served by the live one (connect failover + passive exclusion), never a <c>502</c>.
+    /// </summary>
+    [Test]
+    public async Task DeadSibling_IsFailedOverWithoutBadGateway()
+    {
+        // Wait until discovery put BOTH containers in the cluster, otherwise the test would pass vacuously.
+        JsonElement clusters = await PollJsonAsync(() => AdminGet("/api/clusters"), static body => HasDeadFailoverEndpoint(body));
+        HasDeadFailoverEndpoint(clusters).Should().BeTrue("the dead sibling must be routed to for the scenario to be meaningful");
+
+        List<string?> ids = [];
+        for (int i = 0; i < 20; i++)
+        {
+            using HttpResponseMessage response = await Proxy.SendAsync(Request(HttpMethod.Get, "failover.local", "/"));
+            response.IsSuccessStatusCode.Should().BeTrue($"request {i} must be failed over, got {(int)response.StatusCode}");
+            ids.Add(EchoId(await ReadJsonAsync(response)));
+        }
+
+        ids.Should().AllSatisfy(static id => id.Should().Be("failover-live"));
+    }
+
     /// <summary><c>VIRTUAL_PATH=/api</c> with <c>VIRTUAL_DEST=/</c> strips the prefix before forwarding.</summary>
     [Test]
     public async Task PathRewrite_StripsPrefix()
@@ -58,4 +80,13 @@ public sealed class RoutingTests : E2ETestBase
         ids.Should().AllSatisfy(id => id.Should().Be(expected), "every request from this one client must stick to the same replica");
         ids.Distinct(System.StringComparer.Ordinal).Should().ContainSingle();
     }
+
+    // A cluster with two endpoints, one of them on the dead sibling's port 9999.
+    private static bool HasDeadFailoverEndpoint(JsonElement clusters) =>
+        clusters.ValueKind == JsonValueKind.Array
+        && clusters.EnumerateArray().Any(static cluster =>
+            cluster.TryGetProperty("endpoints", out JsonElement endpoints)
+            && endpoints.GetArrayLength() == 2
+            && endpoints.EnumerateArray().Any(static endpoint =>
+                endpoint.GetProperty("address").GetString()?.EndsWith(":9999", System.StringComparison.Ordinal) == true));
 }

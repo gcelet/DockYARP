@@ -102,6 +102,24 @@ internal static class BackendCatalog
         },
         new BackendSpec
         {
+            // connect failover: the live replica of failover.local; its sibling below declares a port nothing listens on
+            Name = "echo-failover-live",
+            Image = EchoImage,
+            Tag = EchoTag,
+            Labels = [Kv(VirtualHost, "failover.local"), Kv(VirtualPort, EchoPort)],
+            Environment = EchoEnv(EchoPort, id: "failover-live"),
+        },
+        new BackendSpec
+        {
+            // a sidecar that wrongly shares the host (e.g. a shared env_file): DockYarp targets :9999, which refuses
+            Name = "echo-failover-dead",
+            Image = EchoImage,
+            Tag = EchoTag,
+            Labels = [Kv(VirtualHost, "failover.local"), Kv(VirtualPort, "9999")],
+            Environment = EchoEnv(EchoPort, id: "failover-dead"),
+        },
+        new BackendSpec
+        {
             Name = "echo-env", // config source = environment variables only (VIRTUAL_HOST/PORT as env, no labels)
             Image = EchoImage,
             Tag = EchoTag,
