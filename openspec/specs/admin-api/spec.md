@@ -1,7 +1,9 @@
 # admin-api Specification
 
 ## Purpose
-TBD - created by archiving change add-admin-api. Update Purpose after archive.
+Defines DockYarp's admin and observability surface: the opt-in, host-isolated, API-key-protected admin API,
+metrics and access logging, health and certificate reporting, and the read-only admin dashboard with its
+explicitly opt-in certificate actions.
 ## Requirements
 ### Requirement: Read-only admin endpoints
 The system SHALL expose read-only endpoints `/api/routes`, `/api/clusters`, `/api/certs`, and
@@ -66,12 +68,11 @@ status when a monitored dependency is unavailable.
 - **THEN** `GET /api/health` reports a degraded/unhealthy status
 
 ### Requirement: Access logging
-The system SHALL emit a structured access-log entry for each handled request, including the request method,
-host, path, response status, and elapsed time, unless access logging is disabled or the request path starts
-with a configured excluded prefix (for infrastructure endpoints such as `/metrics` and `/api`). The rendered
-format (text or JSON) follows the configured logging provider. The system SHALL support an operator-defined
-field selection (`AccessLog:Fields`) from a fixed catalog; when configured, each entry SHALL contain exactly
-those fields in the configured order, and when not configured the default fields SHALL be emitted unchanged.
+The system SHALL emit a structured access-log entry (method, host, path, status, elapsed time) for each handled
+request, unless access logging is disabled or the path starts with a configured excluded prefix (such as
+`/metrics` and `/api`). The system SHALL support an operator-defined field selection (`AccessLog:Fields`) from a
+fixed catalog: when configured, each entry SHALL contain exactly those fields in the configured order; otherwise
+the default fields SHALL be emitted unchanged.
 
 #### Scenario: Request is logged
 - **WHEN** access logging is enabled and a request is handled
@@ -112,14 +113,11 @@ endpoint SHALL be protected by the admin API key like the other admin endpoints.
 - **THEN** the request is rejected with 401
 
 ### Requirement: Admin surface enable switch
-The system SHALL support an explicit `AdminApi:Surface` setting — an enum with exactly three values,
-`Disabled` (default), `Api`, and `ApiAndDashboard` — as the single, exhaustive control for what the admin
-surface exposes. When `Disabled`, `/api/*`, `/metrics`, and `/dashboard` SHALL NOT be intercepted — requests
-fall through to normal reverse proxying, so a backend that happens to expose its own route at one of those
-paths is never shadowed. When `Api`, the JSON admin API and `/metrics` SHALL respond as configured and
-`/dashboard` SHALL NOT be served. When `ApiAndDashboard`, the JSON admin API, `/metrics`, and `/dashboard`
-SHALL all respond as configured. No other combination (for example "dashboard without the API") SHALL be
-representable.
+The system SHALL support an `AdminApi:Surface` enum (`Disabled` by default, `Api`, `ApiAndDashboard`) as the
+single control for what the admin surface exposes. When `Disabled`, `/api/*`, `/metrics`, and `/dashboard` SHALL
+NOT be intercepted (they fall through to reverse proxying). When `Api`, the admin API and `/metrics` SHALL respond
+and `/dashboard` SHALL NOT be served. When `ApiAndDashboard`, all three SHALL respond. No other combination
+SHALL be representable.
 
 #### Scenario: Disabled by default, no interception
 - **WHEN** `AdminApi:Surface` is left at its default (`Disabled`)
@@ -135,14 +133,11 @@ representable.
 - **THEN** the JSON admin API, `/metrics`, and `/dashboard` all respond as configured
 
 ### Requirement: Admin endpoint host isolation
-The system SHALL support scoping the admin endpoints — the `/api/*` admin API and the `/metrics` endpoint — to a
-dedicated host via the `AdminApi:Host` setting. When it is set, the admin endpoints SHALL respond only to requests
-whose `Host` matches it; on every other host those paths SHALL fall through to normal reverse proxying, so a backend
-that exposes an admin path (for example `/api/health` or `/metrics`) is not shadowed. When `AdminApi:Surface` is
-not `Disabled`, `AdminApi:Host` SHALL be required — the application SHALL fail to start (a configuration validation
-error) if `Surface` is `Api` or `ApiAndDashboard` and `Host` is unset or empty. Since the admin surface is opt-in
-via `Surface`, an operator who opts in is required to also scope it, rather than the surface silently defaulting
-to every host.
+The system SHALL support scoping the admin endpoints (`/api/*` and `/metrics`) to a dedicated host via
+`AdminApi:Host`: when set, they SHALL respond only to requests whose `Host` matches it, and on every other host
+those paths SHALL fall through to normal reverse proxying, so a backend's own admin path is not shadowed. When
+`AdminApi:Surface` is not `Disabled`, `AdminApi:Host` SHALL be required: the application SHALL fail to start (a
+configuration validation error) if it is unset or empty.
 
 #### Scenario: Admin paths on other hosts are proxied, not shadowed
 - **WHEN** `AdminApi:Host` is set and a request for a different host targets an admin path (e.g. `/api/health`)
@@ -165,18 +160,10 @@ to every host.
 
 ### Requirement: Read-only admin dashboard
 The system SHALL provide a server-rendered, read-only HTML dashboard at `/dashboard`, scoped to `AdminApi:Host`
-the same way as the admin API and `/metrics` (behaving as an admin endpoint for host-isolation purposes). The
-dashboard SHALL render its data by reading the same underlying sources the admin API itself uses, without
-making an HTTP request to `/api/*` from the browser, so no admin API key is ever present in the HTML or
-JavaScript delivered to the client. The dashboard SHALL NOT carry application-level authentication; its
-protection is `AdminApi:Host` not being internet-exposed — the same setting that a non-`Disabled`
-`AdminApi:Surface` now requires to be set (see "Admin endpoint host isolation"). The dashboard SHALL ship with
-no external CDN dependency and no JavaScript framework. Whether the dashboard is served is one of
-`AdminApi:Surface`'s three states (`ApiAndDashboard` serves it, `Api` and `Disabled` do not) — there is no
-separate independent toggle for the dashboard. The dashboard is read-only with exactly two narrow, explicitly
-opt-in exceptions: certificate format conversion (see "Certificate format conversion from the dashboard") and
-certificate revocation (see "Certificate revocation from the dashboard") — no other mutating action exists or
-is implied by this requirement.
+the same way as the admin API and `/metrics`. The dashboard SHALL render its data from the same sources the
+admin API uses, without any browser request to `/api/*`, so no admin API key is ever present in the HTML or
+JavaScript delivered to the client. Whether it is served is one of `AdminApi:Surface`'s states
+(`ApiAndDashboard` only), with no separate toggle.
 
 #### Scenario: Dashboard shows current resources and status
 - **WHEN** an operator opens `/dashboard` on the admin host
@@ -202,16 +189,30 @@ is implied by this requirement.
 - **THEN** `/dashboard` is not served (no route mapped, no dashboard-specific services registered), while the
   JSON admin API and `/metrics` continue to behave as configured
 
+### Requirement: Dashboard delivery constraints
+The dashboard SHALL NOT carry application-level authentication; its protection is `AdminApi:Host` not being
+internet-exposed (the setting a non-`Disabled` `AdminApi:Surface` requires, see "Admin endpoint host isolation").
+The dashboard SHALL ship with no external CDN dependency and no JavaScript framework.
+
+#### Scenario: Dashboard is self-contained and login-free
+- **WHEN** the dashboard is served on the admin host
+- **THEN** it renders without a login step and its page references no external CDN resource and no JavaScript
+  framework
+
+### Requirement: Dashboard mutating actions are explicit opt-in exceptions
+The dashboard SHALL be read-only except for two narrow, explicitly opt-in exceptions: certificate format
+conversion (see "Certificate format conversion from the dashboard") and certificate revocation (see "Certificate
+revocation from the dashboard"). No other mutating action exists or is implied.
+
+#### Scenario: No mutating action without the opt-ins
+- **WHEN** neither `AdminApi:AllowCertificateConversion` nor `AdminApi:AllowCertificateRevocation` is enabled
+- **THEN** the dashboard offers and honors no action that changes any state
+
 ### Requirement: Certificate download from the dashboard
-The system SHALL support downloading a stored certificate's public material (`{host}.crt`, the leaf plus any
-chain) and its private key (`{host}.key`) from the admin dashboard, gated by an explicit opt-in setting
-`AdminApi:AllowCertificateDownload` (default `false`). When `false`, no download route SHALL be mapped and no
-download link SHALL be rendered on `/dashboard` — the same "not mapped when disabled" pattern the dashboard
-itself already follows for `AdminApi:Surface`. When `true`, the download routes SHALL be reachable only under
-the same host-isolation boundary as the rest of the dashboard (`AdminApi:Host`), not routed through the
-API-key-protected `/api/*` surface — a browser-initiated download SHALL NOT require the admin API key to reach
-the browser, preserving the existing "no admin API key in the delivered HTML/JavaScript" guarantee. Requesting
-a download for a host with no stored certificate SHALL return 404, not an error page or empty file.
+The system SHALL support downloading a stored certificate's public material (`{host}.crt`, leaf plus chain) and
+private key (`{host}.key`) from the dashboard, gated by `AdminApi:AllowCertificateDownload` (default `false`).
+When `false`, no download route SHALL be mapped and no download link SHALL be rendered. When `true`, the routes
+SHALL be reachable only under `AdminApi:Host` and SHALL NOT require the admin API key in the browser. A host with no stored certificate SHALL return 404.
 
 #### Scenario: Disabled by default, nothing exposed
 - **WHEN** `AdminApi:AllowCertificateDownload` is left at its default (`false`)
@@ -241,16 +242,11 @@ a download for a host with no stored certificate SHALL return 404, not an error 
 - **THEN** the response is 404, not a server error or an empty/malformed file
 
 ### Requirement: Certificate format conversion from the dashboard
-The system SHALL support converting a stored certificate that is currently backed by a legacy `.pfx` file into
-the canonical `{host}.crt`/`{host}.key` PEM pair, triggered from the admin dashboard, gated by an explicit
-opt-in setting `AdminApi:AllowCertificateConversion` (default `false`). This is a **rewrite of the already-loaded
-certificate's on-disk representation only** — it SHALL NOT re-provision, renew, or otherwise change which
-certificate is served for that host. When `false`, no conversion action SHALL be available (neither rendered in
-the UI nor honored if invoked directly). When `true`, the action SHALL be offered only for hosts currently
-backed by a `.pfx` file — a host already on PEM SHALL NOT show a conversion action, since there is nothing to
-convert. The conversion action SHALL be a state-changing (POST) operation protected by the framework's
-anti-forgery mechanism, not a plain link — a GET-based mutating action would be forgeable by an unrelated page
-loaded in the same browser session.
+The system SHALL support converting a stored `.pfx`-backed certificate into the `{host}.crt`/`{host}.key` PEM
+pair from the dashboard, gated by `AdminApi:AllowCertificateConversion` (default `false`). It SHALL NOT
+re-provision, renew, or change the served certificate. When `false`, no conversion action SHALL be available.
+When `true`, it SHALL be offered only for `.pfx`-backed hosts; a PEM host SHALL NOT show it. The action SHALL be
+an anti-forgery protected POST.
 
 #### Scenario: Disabled by default, no action available
 - **WHEN** `AdminApi:AllowCertificateConversion` is left at its default (`false`)
@@ -272,18 +268,11 @@ loaded in the same browser session.
 - **THEN** the request is rejected, not honored
 
 ### Requirement: Private key re-encryption from the dashboard
-The system SHALL support forcing a stored certificate's private key to be rewritten under the currently
-configured `Tls:PrivateKeyEncryptionPassphrase`, triggered from the admin dashboard, gated by the same
-`AdminApi:AllowCertificateConversion` opt-in as the PFX-to-PEM conversion action. This is a **rewrite of the
-already-loaded certificate's on-disk representation only** — it SHALL NOT re-provision, renew, or otherwise
-change which certificate is served for that host. The action SHALL be offered for every stored host whenever
-`Tls:PrivateKeyEncryptionPassphrase` is configured (covering both a first-time enable of encryption on a
-previously-plain key, and re-encrypting onto a newly rotated passphrase) — the action itself is never gated
-per-host. The dashboard SHALL additionally indicate, per host, whether that host's key still needs the action
-(loaded plain, or via the previous-passphrase fallback, rather than already under the current passphrase) —
-this signal comes from what the loader already determined while decrypting the key at startup, not from a
-fresh decryption attempt for display purposes. The action SHALL be a state-changing (POST) operation protected
-by the framework's anti-forgery mechanism, the same as the PFX-to-PEM conversion action.
+The system SHALL support rewriting a stored certificate's private key under the currently configured
+`Tls:PrivateKeyEncryptionPassphrase` from the dashboard, gated by `AdminApi:AllowCertificateConversion`. It
+SHALL NOT re-provision, renew, or change the served certificate. The
+action SHALL be offered for every stored host whenever the passphrase is configured (first-time encryption or a
+rotated passphrase), never gated per host. The action SHALL be an anti-forgery protected POST.
 
 #### Scenario: Not available when no passphrase is configured
 - **WHEN** `Tls:PrivateKeyEncryptionPassphrase` is unset
@@ -308,6 +297,11 @@ by the framework's anti-forgery mechanism, the same as the PFX-to-PEM conversion
 - **WHEN** a request attempts to trigger the re-encryption action without a valid anti-forgery token
 - **THEN** the request is rejected, not honored
 
+### Requirement: Re-encryption need indicator
+The dashboard SHALL indicate, per host, whether that host's key still needs re-encryption (loaded plain, or via
+the previous-passphrase fallback, rather than under the current passphrase). This signal SHALL come from what
+the loader determined while decrypting the key at startup, not from a fresh decryption attempt for display.
+
 #### Scenario: A host still needing re-encryption is indicated
 - **WHEN** `Tls:PrivateKeyEncryptionPassphrase` is configured and a host's `{host}.key` was loaded plain, or via
   `Tls:PreviousPrivateKeyEncryptionPassphrase`'s fallback, rather than the current passphrase
@@ -329,14 +323,11 @@ by the framework's anti-forgery mechanism, the same as the PFX-to-PEM conversion
 - **THEN** the dashboard no longer indicates that host as needing re-encryption
 
 ### Requirement: Certificate revocation from the dashboard
-The system SHALL support revoking a stored certificate via ACME, triggered from the admin dashboard, gated by
-an explicit opt-in setting `AdminApi:AllowCertificateRevocation` (default `false`), independent of
-`AdminApi:AllowCertificateConversion`. On a successful revocation, the certificate SHALL be removed from the
-certificate store, so it is re-provisioned — with a fresh private key — on the next provisioning/renewal
-reconcile pass, rather than continuing to be served. When `false`, no revocation action SHALL be available
-(neither rendered in the UI nor honored if invoked directly). The revocation action SHALL be a state-changing
-(POST) operation protected by the framework's anti-forgery mechanism, the same as the conversion and
-re-encryption actions.
+The system SHALL support revoking a stored certificate via ACME from the dashboard, gated by
+`AdminApi:AllowCertificateRevocation` (default `false`), independent of `AdminApi:AllowCertificateConversion`.
+On success, the certificate SHALL be removed from the store, so it is re-provisioned with a fresh private key on
+the next provisioning pass instead of being served. When `false`, no revocation action SHALL be available
+(rendered or honored). The action SHALL be an anti-forgery protected POST.
 
 #### Scenario: Disabled by default, no action available
 - **WHEN** `AdminApi:AllowCertificateRevocation` is left at its default (`false`)
