@@ -6,14 +6,9 @@ governing its structure, theming, and content.
 
 ## Requirements
 ### Requirement: Documentation site scaffold
-The project SHALL provide a Hugo + Docsy documentation site under `docs-site/`, isolated from the .NET build,
-carrying the DockYARP brand identity. The site SHALL define an information architecture with navigable sections
-(at least Getting Started, Configuration, Architecture, Deployment, Contributing) and SHALL render correctly in
-both light and dark themes. Documentation content SHALL use DockYARP's real container labels
-(`VIRTUAL_HOST`, `VIRTUAL_PORT`, `LETSENCRYPT_HOST`, `DOCKYARP_*`) and the real published image name
-(`gcelet/dockyarp`, with `dockyarp:local` documented as the local-build alternative). The Getting Started
-quick-start and the Deployment page's Docker Compose example SHALL each work as written against the real
-(non-root) runtime image, with no direct Docker socket bind mount and correct host-to-container port mapping.
+The project SHALL provide a Hugo + Docsy documentation site under `docs-site/`, isolated from the .NET build and
+carrying the DockYARP brand identity. The site SHALL define navigable sections (at least Getting Started,
+Configuration, Architecture, Deployment, Contributing) and SHALL render correctly in both light and dark themes.
 
 #### Scenario: Site builds from the repository content
 - **WHEN** the site is built with Hugo Extended (Docsy resolved, dependencies installed)
@@ -23,9 +18,24 @@ quick-start and the Deployment page's Docker Compose example SHALL each work as 
 - **WHEN** the site is viewed in light or in dark mode
 - **THEN** it renders with the DockYARP palette and readable contrast in either theme
 
+### Requirement: Real labels and image name in documentation
+Documentation content SHALL use DockYARP's real container labels (`VIRTUAL_HOST`, `VIRTUAL_PORT`,
+`LETSENCRYPT_HOST`, `DOCKYARP_*`) and the real published image name `gcelet/dockyarp`, with `dockyarp:local`
+documented as the local-build alternative.
+
 #### Scenario: Content uses real labels
 - **WHEN** a reader follows the Getting Started / Configuration content
 - **THEN** the examples use `VIRTUAL_HOST`/`VIRTUAL_PORT`/`LETSENCRYPT_HOST`/`DOCKYARP_*`, not invented labels
+
+#### Scenario: The published image name is used consistently
+- **WHEN** a reader looks at any DockYARP image reference across the site (Getting Started, Examples, Deployment)
+- **THEN** it consistently shows `gcelet/dockyarp` as the published image, with `dockyarp:local` documented as
+  the local-build alternative
+
+### Requirement: Copy-paste deployment examples work as written
+The Getting Started quick-start and the Deployment page's Docker Compose example SHALL each work as written
+against the real (non-root) runtime image, with no direct Docker socket bind mount and correct host-to-container
+port mapping.
 
 #### Scenario: The Getting Started quick-start works unmodified
 - **WHEN** a new reader follows the Getting Started quick-start verbatim on a standard Docker install
@@ -36,11 +46,6 @@ quick-start and the Deployment page's Docker Compose example SHALL each work as 
 - **WHEN** a reader follows the Deployment page's Docker Compose example verbatim
 - **THEN** it succeeds against the real non-root runtime image — socket access via a socket proxy, and host
   ports 80/443 mapped to the image's real listen ports (8080/8443)
-
-#### Scenario: The published image name is used consistently
-- **WHEN** a reader looks at any DockYARP image reference across the site (Getting Started, Examples, Deployment)
-- **THEN** it consistently shows `gcelet/dockyarp` as the published image, with `dockyarp:local` documented as
-  the local-build alternative
 
 ### Requirement: Self-hosted fonts and accessible theming
 The documentation site SHALL self-host its web fonts (no external font CDN request) and SHALL meet WCAG AA
@@ -71,18 +76,21 @@ configured, the site SHALL fall back to the offline Lunr search.
 - **THEN** the site uses Algolia DocSearch instead of the offline Lunr search
 
 ### Requirement: Container configuration reference (labels and environment variables)
-The documentation site SHALL provide a configuration reference that documents every container label and
-environment variable DockYARP recognizes — the nginx-proxy-compatible keys (`VIRTUAL_*`, `LETSENCRYPT_*`,
-`CERT_NAME`, `SSL_POLICY`, `HTTPS_METHOD`, `HSTS`, `NETWORK_ACCESS`, `SERVER_TOKENS`, `EXTERNAL_HTTPS_PORT`,
-`ENABLE_HTTP_ON_MISSING_CERT`, `TRUST_DEFAULT_CERT`) and the `DOCKYARP_*` keys — with each entry's behavior,
-default, and a realistic example using real key names. The reference SHALL state that any key may be set as a
-label or as an environment variable, the environment variable taking precedence when both are set, and SHALL
-note the recognized nginx-proxy namespaced label aliases.
+The documentation site SHALL provide a configuration reference documenting every container label and
+environment variable DockYARP recognizes, each with its behavior, default, and a realistic example. The
+reference SHALL state that any key may be set as a label or as an environment variable, the environment
+variable taking precedence when both are set, and SHALL note the recognized nginx-proxy namespaced label aliases.
 
 #### Scenario: Every recognized key is documented
 - **WHEN** a reader opens the configuration reference
 - **THEN** every container label / environment variable DockYARP reads is listed with its behavior, default, and
   a realistic example (real key names, no placeholders)
+
+#### Scenario: nginx-proxy-compatible and DockYARP keys are both covered
+- **WHEN** a reader looks up a key in the configuration reference
+- **THEN** both the nginx-proxy-compatible keys (`VIRTUAL_*`, `LETSENCRYPT_*`, `CERT_NAME`, `SSL_POLICY`,
+  `HTTPS_METHOD`, `HSTS`, `NETWORK_ACCESS`, `SERVER_TOKENS`, `EXTERNAL_HTTPS_PORT`, `ENABLE_HTTP_ON_MISSING_CERT`,
+  `TRUST_DEFAULT_CERT`) and the `DOCKYARP_*` keys are documented
 
 #### Scenario: The label-or-environment channel is explained
 - **WHEN** a reader consults the reference
@@ -90,16 +98,16 @@ note the recognized nginx-proxy namespaced label aliases.
   variable winning when both are set for the same key
 
 ### Requirement: Application configuration reference
-The documentation site SHALL document the proxy's own application configuration — each configuration section
-(`Server`, `Docker`, `Tls`, `Security`, `Routing`, `Proxy`, `AccessLog`, `AdminApi`, `Compression`,
-`DataProtection`, `Host`) with its keys, their defaults, and their purpose — and SHALL state that any key may be
-set via `appsettings.json` or a double-underscore environment variable (for example `Tls__AcceptTermsOfService`).
-The `Server` section's documentation SHALL state that ACME HTTP-01 needs port 80 reachable from the certificate
-authority, and clients need port 443 reachable, regardless of network topology.
+The documentation site SHALL document each section of the proxy's own application configuration with its keys,
+their defaults, and their purpose, and SHALL state that any key may be set via `appsettings.json` or a
+double-underscore environment variable (for example `Tls__AcceptTermsOfService`). The `Server` section's
+documentation SHALL state that ACME HTTP-01 needs port 80 reachable from the certificate authority, and clients
+need port 443 reachable, regardless of network topology.
 
 #### Scenario: Each application-configuration section is documented with defaults
 - **WHEN** a reader opens the Configuration page's application-configuration reference
-- **THEN** every section is listed with its keys, each key's default, and its purpose
+- **THEN** every section (`Server`, `Docker`, `Tls`, `Security`, `Routing`, `Proxy`, `AccessLog`, `AdminApi`,
+  `Compression`, `DataProtection`, `Host`) is listed with its keys, each key's default, and its purpose
 
 #### Scenario: The appsettings-or-environment channel is explained
 - **WHEN** a reader consults the application-configuration reference
@@ -111,20 +119,17 @@ authority, and clients need port 443 reachable, regardless of network topology.
   port 443 reachable, independent of any particular deployment topology
 
 ### Requirement: Runtime feature reference
-The documentation site SHALL document DockYARP's runtime features — Docker discovery (health-aware exclusion,
-network selection, container filters), routing and load balancing (including regex path matching), automatic
-TLS/ACME behavior, access control (Basic Auth via labels or htpasswd files, and internal-only routes), response
-compression and httpoxy `Proxy`-header stripping, observability (the `/metrics` Prometheus endpoint and the
-structured access log with its field catalog), the admin API endpoints (`/api/routes`, `/api/clusters`,
-`/api/certs`, `/api/health`, `/api/resolve`, protected by the API key), file-based static configuration including
-per-host response-header overrides, custom error pages, and graceful shutdown — describing each feature's
-behavior with a realistic example where applicable.
+The documentation site SHALL document DockYARP's runtime features, describing each feature's behavior with a
+realistic example where applicable.
 
 #### Scenario: Runtime features are documented
 - **WHEN** a reader opens the runtime features reference
-- **THEN** discovery, routing/load balancing, TLS, access control (including htpasswd files), response
-  compression, observability, the admin API, static configuration (including per-host overrides), error pages,
-  and graceful shutdown are each described with their behavior
+- **THEN** Docker discovery (health-aware exclusion, network selection, container filters), routing and load
+  balancing (including regex path matching), automatic TLS/ACME behavior, access control (Basic Auth via labels
+  or htpasswd files, and internal-only routes), response compression and httpoxy `Proxy`-header stripping,
+  observability (the `/metrics` Prometheus endpoint and the structured access log with its field catalog), the
+  admin API, file-based static configuration (including per-host response-header overrides), custom error
+  pages, and graceful shutdown are each described with their behavior
 
 #### Scenario: The admin API endpoints are documented
 - **WHEN** a reader consults the runtime features reference
@@ -132,13 +137,16 @@ behavior with a realistic example where applicable.
   `/api/resolve` are listed with the `X-Api-Key` requirement
 
 ### Requirement: Worked configuration examples
-The documentation site SHALL provide worked, copy-pasteable configuration recipes for common scenarios — at
-least a basic virtual host, path routing with a rewrite, multiple ports, configuration via environment
-variables, automatic HTTPS, mutual TLS, a per-host TLS policy, Basic Auth, internal-only access, running behind
-a load balancer, and a deployment with no host port-remap (for example macvlan or host networking) — each using
-real DockYARP labels/environment variables and stating the expected result, built on a base stack shown once.
-The base stack SHALL state that the `tecnativa/docker-socket-proxy` pattern is required for the non-root image
-to reach the Docker API at all, not an optional hardening choice.
+The documentation site SHALL provide worked, copy-pasteable configuration recipes for common scenarios, each
+using real DockYARP labels/environment variables and stating the expected result, built on a base stack shown
+once. The base stack SHALL state that the `tecnativa/docker-socket-proxy` pattern is required for the non-root
+image to reach the Docker API at all, not an optional hardening choice.
+
+#### Scenario: The common scenarios are covered
+- **WHEN** a reader browses the examples page
+- **THEN** it has recipes for at least a basic virtual host, path routing with a rewrite, multiple ports,
+  configuration via environment variables, automatic HTTPS, mutual TLS, a per-host TLS policy, Basic Auth,
+  internal-only access, running behind a load balancer, and a deployment with no host port-remap
 
 #### Scenario: Recipes use real keys and show the expected result
 - **WHEN** a reader opens the examples page for a scenario
@@ -180,36 +188,15 @@ documentation build SHALL be isolated from the application build so the two do n
 - **THEN** CI builds the site (without publishing) and fails the check if the build fails
 
 ### Requirement: Contributing and development guidance
-The documentation site SHALL provide contributor guidance covering: the environment setup needed before any of
-the rest applies (required tooling, the OpenSpec CLI and its Node dependency, and Docker scoped to only what
-needs it); the spec-driven change lifecycle; **how a contributor without direct push access submits a change**
-(fork the repository, branch off the trunk, run the same lifecycle locally, open a pull request against the
-trunk, following the commit convention documented in `AGENTS.md`); the current branch model (which branch is
-the trunk, and that the release branch is reserved for releases); the build and test commands; the
-**test-pyramid strategy** (unit / integration / end-to-end, and when each applies) with a link to the
-repository's e2e coverage map; and pointers to the authoritative in-repo developer docs (testing, architecture,
-conventions) rather than duplicating them. Environment setup guidance SHALL distinguish tooling required to
-contribute at all from tooling specific to Claude Code (called out as optional, layered on top of the OpenSpec
-CLI rather than a separate requirement). Links to repository files SHALL derive from the centralized target
-branch, so they do not break when the branch changes.
+The documentation site SHALL provide contributor guidance covering the environment setup, the spec-driven
+change lifecycle, how a contributor without direct push access submits a change, the current branch model, the
+build and test commands, and the test-pyramid strategy, pointing to the authoritative in-repo developer docs
+(testing, architecture, conventions) rather than duplicating them.
 
 #### Scenario: Contributor finds the test strategy
 - **WHEN** a contributor opens the Contributing page
-- **THEN** they find the test-pyramid strategy and a link to the repository's testing / coverage document
-
-#### Scenario: Repo-doc links follow the configured branch
-- **WHEN** the Contributing page links to an in-repo developer doc
-- **THEN** the link targets the configured branch (a single setting), not a hardcoded branch
-
-#### Scenario: A new contributor finds what to install
-- **WHEN** a contributor with a clean machine opens the Contributing page
-- **THEN** they find the required tooling — including the OpenSpec CLI and the Node dependency it needs — listed
-  before the change-lifecycle content, with Docker called out as required only for the end-to-end suite
-
-#### Scenario: Claude Code tooling is presented as optional
-- **WHEN** a contributor not using Claude Code reads the environment setup guidance
-- **THEN** the Claude-Code-specific tooling (MCP servers, slash commands) is clearly marked optional, separate
-  from the OpenSpec CLI requirement that applies to every contributor
+- **THEN** they find the test-pyramid strategy (unit / integration / end-to-end, and when each applies) and a
+  link to the repository's testing / e2e coverage document
 
 #### Scenario: A contributor without push access finds how to submit a change
 - **WHEN** a contributor who does not have direct push access reads the Contributing page
@@ -222,18 +209,41 @@ branch, so they do not break when the branch changes.
 - **THEN** the page states which branch is the current trunk and that the release branch is reserved for
   releases
 
+### Requirement: Contributor environment setup
+The contributor guidance SHALL present the environment setup before the rest of the contributing content, and
+SHALL distinguish tooling required to contribute at all (the OpenSpec CLI and its Node dependency, and Docker
+only for what needs it) from Claude-Code-specific tooling, called out as optional and layered on top of the
+OpenSpec CLI rather than a separate requirement.
+
+#### Scenario: A new contributor finds what to install
+- **WHEN** a contributor with a clean machine opens the Contributing page
+- **THEN** they find the required tooling — including the OpenSpec CLI and the Node dependency it needs — listed
+  before the change-lifecycle content, with Docker called out as required only for the end-to-end suite
+
+#### Scenario: Claude Code tooling is presented as optional
+- **WHEN** a contributor not using Claude Code reads the environment setup guidance
+- **THEN** the Claude-Code-specific tooling (MCP servers, slash commands) is clearly marked optional, separate
+  from the OpenSpec CLI requirement that applies to every contributor
+
+### Requirement: Contributor links follow the configured branch
+Links from the contributor guidance to repository files SHALL derive from the centralized target branch
+setting, so they do not break when the branch changes.
+
+#### Scenario: Repo-doc links follow the configured branch
+- **WHEN** the Contributing page links to an in-repo developer doc
+- **THEN** the link targets the configured branch (a single setting), not a hardcoded branch
+
 ### Requirement: Release process reference
-The documentation site SHALL provide a standalone page walking a contributor through cutting a release: the
-one-time bootstrap step of creating the `main` branch for the first release (merging `develop` in and tagging
-`v0.1.0`); how to read the version GitVersion would compute before tagging; the exact command to push a release
-tag; and a summary of what happens automatically afterward (changelog generation and GitHub Release creation,
-tagged image publish), linking to the authoritative workflow files rather than duplicating their behavior. The
-release process SHALL be documented in exactly one place on the site.
+The documentation site SHALL provide a standalone Releasing page walking a contributor through cutting a
+release (first-release bootstrap, version check, tag command, and what runs automatically afterward), linking
+to the authoritative workflow files rather than duplicating their behavior. The release process SHALL be
+documented in exactly one place on the site.
 
 #### Scenario: Contributor finds the release steps in one place
 - **WHEN** a contributor opens the Releasing page
-- **THEN** they find, in order, the version-check step, the tag command, and a summary of what runs
-  automatically after the tag is pushed — without needing to read `GitVersion.yml` or the workflow YAML directly
+- **THEN** they find, in order, how to read the version GitVersion would compute, the exact command to push a
+  release tag, and a summary of what runs automatically after the tag is pushed (changelog generation, GitHub
+  Release creation, tagged image publish) — without needing to read `GitVersion.yml` or the workflow YAML directly
 
 #### Scenario: First-release bootstrap is covered
 - **WHEN** a contributor reads the Releasing page before any release has been cut
@@ -245,16 +255,12 @@ release process SHALL be documented in exactly one place on the site.
 
 ### Requirement: nginx-proxy migration guide
 The documentation site SHALL provide a standalone page guiding an nginx-proxy operator through migrating to
-DockYarp, covering both a basic (single-container `nginx-proxy` + `acme-companion`, public ACME) setup and an
-advanced setup using the classic separate `nginx`/`docker-gen`/`acme-companion` trio with environment-variable
-backend configuration and a private ACME certificate authority. The guide SHALL state that migration only
-requires replacing the nginx-proxy stack itself — no other backend service's configuration needs to change. The
-guide SHALL instruct copying (not moving) existing certificate files into DockYarp's certificate directory,
-stating that no format conversion is required, so the original nginx-proxy installation remains intact and
-available as a rollback.
+DockYarp, covering both a basic and an advanced setup. The guide SHALL state that only the nginx-proxy stack
+itself is replaced, and SHALL instruct copying (not moving) existing certificate files into DockYarp's
+certificate directory, with no format conversion, so the original installation remains available as a rollback.
 
 #### Scenario: Basic migration path is covered
-- **WHEN** an operator running nginx-proxy with `acme-companion` and public ACME reads the guide
+- **WHEN** an operator running a single-container nginx-proxy with `acme-companion` and public ACME reads the guide
 - **THEN** they find a direct compose/label translation to the DockYarp equivalent
 
 #### Scenario: Advanced migration path is covered
