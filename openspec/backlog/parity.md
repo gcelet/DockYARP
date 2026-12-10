@@ -129,7 +129,7 @@ docker-gen exposes both `.Env` and `.Labels` with no precedence — the template
 |---|---|---|
 | Static configuration source (file) | ✅ | JSON variant, merged with precedence. |
 | Custom error pages | ✅ | DockYarp-generated errors. |
-| Access logging (structured + JSON + disable) | ✅ | `LOG_JSON`/`DISABLE_ACCESS_LOGS` covered. Every proxied request is logged whatever its path (only DockYarp's own scrape endpoint is excluded); `RemoteIp` writes IPv4 clients as plain IPv4. |
+| Access logging (structured + JSON + disable) | ✅ | `LOG_JSON`/`DISABLE_ACCESS_LOGS` covered. Every proxied request is logged whatever its path (only DockYarp's own scrape endpoint is excluded); `RemoteIp` writes IPv4 clients as plain IPv4. The default line starts with the client address; `RouteId`/`ClusterId`/`Destination` name the serving application; control characters are escaped as `\xNN` (no log forging). |
 | Admin API (`/api/*`) + Prometheus `/metrics` | ✅ | |
 | Graceful shutdown | ✅ | |
 | `vhost.d`-style per-vhost/global config + route override | ✅ | Structured overrides: per-host/`default` response headers + static-route replacement (not raw nginx; request-headers/location = future structured additions). |
