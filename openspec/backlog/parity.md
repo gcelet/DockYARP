@@ -37,6 +37,7 @@ docker-gen exposes both `.Env` and `.Labels` with no precedence — the template
 |---|---|---|
 | `VIRTUAL_HOST`, host/path routing, clusters, load balancing | ✅ | RR / least-requests / power-of-two-choices / random / first-alphabetical. |
 | Replica aggregation (one endpoint per container per cluster) | ✅ | |
+| Upstream failover (`proxy_next_upstream error`, passive `max_fails`/`fail_timeout`) | ⚠️ | A destination refusing connections stays in rotation (intermittent `502`); no retry on another destination → [`fix-dead-destination-failover`](items/fix-dead-destination-failover.md). |
 | Multiple hosts per container (`VIRTUAL_HOST=a,b`) | ✅ | Comma-separated. |
 | Host precedence (exact over wildcard) | ✅ | nginx `server_name` semantics; longest path prefix wins. |
 | `VIRTUAL_HOST_MULTIPORTS` | ✅ | YAML host→path→{port,proto,dest}. |

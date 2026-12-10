@@ -124,7 +124,7 @@ app.UseMiddleware<RequestBodySizeMiddleware>();
 // AdminApi:Host when set, so a backend's /api/* is not shadowed on other hosts.
 app.MapDockYarpAdmin();
 app.MapDockYarpDashboard();
-app.MapReverseProxy();
+app.MapDockYarpReverseProxy();
 
 // Terminal fallback: requests matching no route (and no default host) get the configured default response.
 app.MapFallback(context => DefaultResponseWriter.WriteAsync(context, routingOptions));

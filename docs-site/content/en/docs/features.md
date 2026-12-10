@@ -33,6 +33,17 @@ reconciling live as containers start and stop.
 - **Replicas & policy**: containers sharing a `VIRTUAL_HOST` form one cluster; `DOCKYARP_LB` selects the
   load-balancing policy — `round-robin` (default), `least-requests`, `power-of-two-choices`, `random`, or
   `first-alphabetical`.
+- **Failover on dead replicas**: when DockYARP cannot connect to a replica (connection refused, host unreachable,
+  name not resolved), it forwards the same request to another replica of the cluster, trying each one at most
+  once. The client only gets `502` when no replica accepts the connection. The failed replica is then skipped for
+  10 s and tried again afterwards. This matches nginx-proxy's `proxy_next_upstream error` and
+  `max_fails=1 fail_timeout=10s`. A request is never replayed once a backend has received it (timeout, reset,
+  `5xx`). A connect *timeout* is not failed over either: a replica that silently drops packets still costs the
+  client the connect timeout.
+  - *Troubleshooting*: a warning `Connection to destination … failed; retrying on another destination` in the logs
+    usually means two containers share a `VIRTUAL_HOST` but only one listens on `VIRTUAL_PORT`. A classic cause is
+    a server and its worker reading the same `env_file`. Set `VIRTUAL_HOST`/`VIRTUAL_PORT` only on the container
+    that serves HTTP.
 - **Default host & fallback**: `Routing:DefaultHost` catches unknown hosts; otherwise an unmatched request gets
   `Routing:DefaultResponseStatusCode` (404 by default), or an optional redirect via `Routing:DefaultResponseLocation`.
 

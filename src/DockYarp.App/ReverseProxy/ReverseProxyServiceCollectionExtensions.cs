@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing.Matching;
 using Microsoft.Extensions.DependencyInjection;
 
 using Yarp.ReverseProxy.Configuration;
+using Yarp.ReverseProxy.Health;
 using Yarp.ReverseProxy.SessionAffinity;
 using Yarp.ReverseProxy.Transforms;
 
@@ -23,6 +24,8 @@ internal static class ReverseProxyServiceCollectionExtensions
     {
         services.AddSingleton<IRouteConfigStore, RouteConfigStore>();
         services.AddSingleton<ISessionAffinityPolicy, ClientIpHashSessionAffinityPolicy>();
+        services.AddSingleton<IPassiveHealthCheckPolicy, ConnectFailurePassiveHealthPolicy>();
+        services.AddSingleton<ConnectFailoverMiddleware>();
         services.AddReverseProxy()
             .LoadFromMemory([], [])
             .AddTransforms(context => ForwardedHeadersTransform.Apply(context, xForwardedAction));

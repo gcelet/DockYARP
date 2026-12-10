@@ -87,6 +87,25 @@ public sealed class YarpConfigMapperTests
 
         clusters.Single().HealthCheck.Should().NotBeNull();
         clusters.Single().HealthCheck!.Active!.Path.Should().Be("/health");
+        clusters.Single().HealthCheck!.Passive!.Policy.Should().Be(ConnectFailurePassiveHealthPolicy.PolicyName);
+    }
+
+    /// <summary>A cluster without health-check configuration still gets connect-failure passive health.</summary>
+    [Test]
+    public void ClusterWithoutHealthCheckGetsPassiveHealth()
+    {
+        RouteConfigSnapshot snapshot = new(
+            [new RouteRule { HostPattern = "app.local", ClusterId = "app" }],
+            [Cluster("app", LoadBalancingPolicy.RoundRobin)],
+            1);
+
+        Yarp.ReverseProxy.Configuration.HealthCheckConfig? health = YarpConfigMapper.Map(snapshot).Clusters.Single().HealthCheck;
+
+        health.Should().NotBeNull();
+        health.Active.Should().BeNull();
+        health.Passive!.Enabled.Should().BeTrue();
+        health.Passive.Policy.Should().Be(ConnectFailurePassiveHealthPolicy.PolicyName);
+        health.Passive.ReactivationPeriod.Should().Be(System.TimeSpan.FromSeconds(10));
     }
 
     /// <summary>A route carrying a path-remove-prefix transform maps to a YARP transform entry.</summary>
