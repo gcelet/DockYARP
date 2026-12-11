@@ -87,10 +87,12 @@ an admin API, and a container-native image — plus the `DOCKYARP_PRIORITY` exte
 
 The **full, authoritative parity matrix** (implemented / partial / deferred, with a backlog item per gap) is
 the single source of truth and lives in **[`openspec/backlog/parity.md`](../openspec/backlog/parity.md)**.
-Known gaps — multi-level/regex hosts, arbitrary `VIRTUAL_DEST` rewrite, OCSP stapling, gzip, PROXY
-protocol, `NETWORK_ACCESS=internal`, htpasswd files, `vhost.d` overrides, IPv6, Docker Swarm, … — are each
-tracked as a promotable stub under [`openspec/backlog/items/`](../openspec/backlog/items/), and architectural
-non-goals (fastcgi/uwsgi, L4 stream, split docker-gen mode) are documented there too. See
+It also covers acme-companion (in-process ACME). Known gaps — multi-domain `LETSENCRYPT_HOST` and the
+`ACME_HOST`/`ACME_EMAIL` names, HTTPS from a mounted certificate without ACME labels, network attach/detach
+events, External Account Binding, certificate profiles, DNS-01 providers beyond RFC 2136, per-vhost mTLS CA,
+OCSP stapling, HTTP/3, Docker Swarm, … — are each tracked as a promotable stub under
+[`openspec/backlog/items/`](../openspec/backlog/items/), and architectural non-goals (fastcgi/uwsgi, L4 stream,
+split docker-gen mode, acme-companion container restarts and hooks) are documented there too. See
 [`openspec/backlog/README.md`](../openspec/backlog/README.md) for the change lifecycle.
 
 ## End to end

@@ -2,8 +2,7 @@
 
 **Source of truth** for feature parity. `docs/architecture.md` keeps only a short summary that links here.
 Each gap links to its backlog item in [`items/`](items/). Built from a direct read of the real nginx-proxy
-sources (`nginx-proxy-nginx-proxy`, `nginx-proxy-docker-gen`) plus DockYarp's `openspec/specs/` and label
-parser.
+sources (`nginx-proxy`, `docker-gen`, `acme-companion`) plus DockYarp's `openspec/specs/` and label parser.
 
 **Legend:** ✅ implemented · ⚠️ partial / runtime-unvalidated · ⛔ deferred (see item) · ➕ DockYarp extension
 · 🚫 non-goal (architectural, see bottom).
@@ -18,6 +17,13 @@ parser.
 > `add-ssl-policy-elb-presets` (AWS ELB `SSL_POLICY` presets), `add-per-vhost-http2-toggle` (per-vhost
 > `http2.enable`). Deliberate diffs kept
 > as-is: `NON_GET_REDIRECT` (DockYarp uses 308 for all methods), `ACME_HTTP_CHALLENGE_LOCATION=legacy`.
+>
+> **Re-comparison 2026-12-11** — the **first pass to read `acme-companion`** (both earlier passes covered only
+> `nginx-proxy` + `docker-gen`, which is how "issue a certificate when a container appears" went unnoticed until
+> `acme-provision-on-route-change`). Also re-read `nginx.tmpl`, the README configuration summary and the docker-gen
+> invocation. Outcome: the new **ACME (acme-companion)** section below; three rows downgraded after a code check
+> (provided certificates without ACME labels, global-only mTLS CA, network events); acme-companion's container
+> side-effects (restart, hooks) added to the non-goals.
 
 ## Configuration source
 
@@ -59,7 +65,7 @@ docker-gen exposes both `.Env` and `.Labels` with no precedence — the template
 | `VIRTUAL_PROTO` http/https | ✅ | |
 | WebSocket | ✅ | YARP default. |
 | HTTP/2 | ✅ | Configurable protocols (global) + per-vhost `DOCKYARP_HTTP2` toggle (ALPN restricts a host to HTTP/1.1). |
-| `VIRTUAL_PROTO=grpc` | ✅ | grpc/grpcs → HTTP/2-exact cluster (trailers forwarded). E2E round-trip: → [`e2e-grpc-passthrough`](items/e2e-grpc-passthrough.md). |
+| `VIRTUAL_PROTO=grpc` | ✅ | grpc/grpcs → HTTP/2-exact cluster (trailers forwarded). E2E round-trip proven (`e2e-grpc-passthrough`). |
 | `VIRTUAL_PROTO` fastcgi / uwsgi | 🚫 | Non-HTTP upstreams — out of scope. |
 | HTTP/3 (QUIC) | ⚠️ | Config toggle; needs MsQuic runtime → [`finish-http3`](items/finish-http3.md). |
 
@@ -67,9 +73,9 @@ docker-gen exposes both `.Env` and `.Labels` with no precedence — the template
 
 | Feature | Status | Notes / item |
 |---|---|---|
-| ACME HTTP-01, renewal, SNI, self-signed fallback | ✅ ➕ | HTTPS on 8443. Issuance follows route changes (debounced `Tls:ProvisioningDebounce`, non-overlapping passes, per-host failure backoff) like acme-companion's `docker-gen -watch -notify`; `Tls:CheckInterval` is the renewal cadence. **Note**: in the nginx-proxy world ACME issuance + `LETSENCRYPT_HOST/EMAIL` are the separate **acme-companion** container; DockYarp does this in-process → superset. |
+| ACME HTTP-01, renewal, SNI, self-signed fallback | ⚠️ ➕ | Single-domain `LETSENCRYPT_HOST` only — a comma-separated list is sent as one invalid ACME identifier → [`fix-letsencrypt-host-multi-domain`](items/fix-letsencrypt-host-multi-domain.md); details in the ACME section below. HTTPS on 8443. Issuance follows route changes (debounced `Tls:ProvisioningDebounce`, non-overlapping passes, per-host failure backoff) like acme-companion's `docker-gen -watch -notify`; `Tls:CheckInterval` is the renewal cadence. **Note**: in the nginx-proxy world ACME issuance + `LETSENCRYPT_HOST/EMAIL` are the separate **acme-companion** container; DockYarp does this in-process → superset. |
 | ACME HTTP-01 challenge options (`ACME_HTTP_CHALLENGE_LOCATION`/accept-unknown-host) | ✅ | `Tls:Http01ChallengeEnabled` (default true) toggles serving (`false`→404). Accept-unknown-host is inherent: the token-keyed store serves challenges independent of host routing (only tokens DockYarp is provisioning). Middleware unit-tested. |
-| Provided certs (PEM/PFX), wildcard-parent selection | ✅ | |
+| Provided certs (PEM/PFX), wildcard-parent selection | ⚠️ | Served via SNI, but a host gets TLS metadata only from `LETSENCRYPT_HOST`/`CERT_NAME`: a mounted `<host>.crt` alone gives no HTTP→HTTPS redirect and no HSTS, and `HTTPS_METHOD`/`HSTS`/`SSL_POLICY` are ignored (nginx-proxy enables all of it from the file's presence) → [`add-https-from-provided-certificates`](items/add-https-from-provided-certificates.md). |
 | `HTTPS_METHOD` (redirect/noredirect/nohttp/nohttps) | ✅ | Redirect gated on real cert availability. |
 | HSTS (preload + per-host `HSTS`) | ✅ | |
 | SNI certificate selection | ✅ | Validated by the Aspire e2e (step-ca). |
@@ -78,15 +84,44 @@ docker-gen exposes both `.Env` and `.Labels` with no precedence — the template
 | `default.crt` + `TRUST_DEFAULT_CERT` + `ENABLE_HTTP_ON_MISSING_CERT` | ✅ | Operator `default.crt`/`.key` preferred; `Security:TrustDefaultCert` (500 on untrusted) + `Security:EnableHttpOnMissingCert`, each **overridable per host** via `TRUST_DEFAULT_CERT` (also the namespaced `…trust-default-cert` label) / `ENABLE_HTTP_ON_MISSING_CERT`. |
 | `SSL_POLICY` presets — global default | ✅ | `Tls:SslPolicy` Mozilla Modern/Intermediate/Old **and** the classic AWS ELB names → version + ciphers (mapping unit-tested; the per-SNI negotiation is proven live by the per-vhost e2e — same handshake path). ELB names are clamped to DockYarp's TLS 1.2 floor (1.3 for the 1.3-only policy) with best-effort ciphers; FIPS/PQ/RFC 9151 variants are intentionally not mapped. |
 | `SSL_POLICY` per-vhost override (`-e`/label) | ✅ | Recognized per-container + applied per-SNI; live e2e: a `Mozilla-Modern` host refuses a TLS 1.2 handshake while a global-posture host accepts it. |
-| OCSP stapling (`.chain.pem`) | ⛔ | → [`add-ocsp-stapling`](items/add-ocsp-stapling.md). |
+| OCSP stapling (`.chain.pem`) | ⛔ | → [`add-ocsp-stapling`](items/add-ocsp-stapling.md). Lower value since Let's Encrypt ended OCSP (2025); only matters for CAs that still run OCSP. |
 | ACME DNS-01 | ✅ ➕ | `DOCKYARP_ACME_CHALLENGE=dns-01` via RFC 2136 (Dynamic DNS Update) — a self-hosted-DNS provider, not a commercial API, chosen so it needs no third-party account; also unlocks wildcard `LETSENCRYPT_HOST` issuance (HTTP-01 cannot). |
 | DH params (`DHPARAM_*`, per-vhost) | ✅ | Closed by assessment, not by a built feature: no platform (Windows SChannel, Linux/macOS `CipherSuitesPolicy`) exposes DH-group parameters at the application level, and TLS 1.3 (DockYarp's default) doesn't use classic DH at all. See `docs/tls-acme.md`. |
+
+## ACME (acme-companion)
+
+acme-companion is a separate container (acme.sh driven by docker-gen); DockYarp does the same work in-process.
+Per-container variables below are read from the proxied container, globals from the companion.
+
+| Feature (acme-companion) | Status | Notes / item |
+|---|---|---|
+| Issuance when a container appears / at startup (`docker-gen -watch -notify`) | ✅ | Provisioning follows route changes (debounced, non-overlapping, per-host failure backoff). |
+| Periodic check (`CERTS_UPDATE_INTERVAL`, 1 h) | ✅ | `Tls:CheckInterval` (12 h default). |
+| `ACME_HOST` / `ACME_EMAIL` (canonical names) | ⛔ | Only the legacy `LETSENCRYPT_HOST`/`LETSENCRYPT_EMAIL` are read → [`add-acme-host-env-names`](items/add-acme-host-env-names.md). |
+| Multi-domain list in `ACME_HOST` (SAN cert per container) + `ACME_SINGLE_DOMAIN_CERTS` | ⛔ | Bug: the raw list becomes one invalid identifier → [`fix-letsencrypt-host-multi-domain`](items/fix-letsencrypt-host-multi-domain.md). |
+| `DEFAULT_EMAIL` | ✅ | `Tls:ContactEmail`. |
+| `ACME_CA_URI` (global) | ✅ | `Tls:AcmeDirectoryUri`. **Divergence**: DockYarp defaults to Let's Encrypt **staging**, acme-companion to production. |
+| `ACME_CA_BUNDLE` (private ACME CA trust) | ✅ | Standard .NET/OpenSSL trust (`SSL_CERT_FILE`/`SSL_CERT_DIR`), as the step-ca e2e does. |
+| `ACME_CHALLENGE=DNS-01` + `ACMESH_DNS_API_CONFIG` (150+ providers) | ⚠️ | DNS-01 via RFC 2136 only → [`add-dns01-providers`](items/add-dns01-providers.md). |
+| External Account Binding (`ACME_EAB_KID`/`ACME_EAB_HMAC_KEY`, `ZEROSSL_API_KEY`) | ⛔ | ZeroSSL / Google Trust Services / Sectigo unusable → [`add-acme-external-account-binding`](items/add-acme-external-account-binding.md). |
+| `ACME_CERT_PROFILE` + renewal timing (`ACME_RENEW_AFTER`) | ⚠️ | Fixed `Tls:RenewBeforeExpiry` margin, no profile → [`add-acme-cert-profiles-and-ari`](items/add-acme-cert-profiles-and-ari.md). |
+| Per-container `LETSENCRYPT_TEST`, `ACME_CA_URI`, `ACME_KEYSIZE`/`DEFAULT_KEY_SIZE`, `ACME_PREFERRED_CHAIN`, `ACME_RENEW_PRIVATE_KEYS`/`RENEW_PRIVATE_KEYS` | ⛔ | Global settings only; leaf key always ECDSA P-256, new key on each renewal → [`add-per-container-acme-settings`](items/add-per-container-acme-settings.md). |
+| `ACME_OCSP` (OCSP Must-Staple extension) | 🚫 | Let's Encrypt ended OCSP (2025); see the OCSP stapling row in TLS. |
+| `force_renew` / `signal_le_service` utilities | ⛔ | → [`add-acme-force-renew`](items/add-acme-force-renew.md). |
+| `cert_status` utility | ✅ | `/api/certs` + dashboard. |
+| `CREATE_DEFAULT_CERTIFICATE` | ✅ | Self-signed default certificate generated when none is provided. |
+| `DHPARAM_BITS` / `DHPARAM_SKIP` | ✅ | Closed by assessment (see DH params row in TLS). |
+| `DOCKER_HOST` / `DOCKER_TLS_VERIFY` / `DOCKER_CERT_PATH` / `DOCKER_CONTAINER_FILTERS` | ✅ | Shared with discovery (`Docker:*`). |
+| `FILES_UID`/`FILES_GID`/`FILES_PERMS`/`FOLDERS_PERMS` | ✅ | Non-root image writes its own files; private keys optionally encrypted at rest. |
+| `ACME_HTTP_CHALLENGE_LOCATION` / `RELOAD_NGINX_ONLY_ONCE` / `NGINX_PROXY_CONTAINER` / `NGINX_DOCKER_GEN_CONTAINER` | 🚫 | nginx/companion plumbing; nothing to reload or locate in a single process. |
+| `ACME_RESTART_CONTAINER`, `ACME_PRE_HOOK`/`ACME_POST_HOOK`, standalone certs (`ACME_STANDALONE_CERTS`) and `ACME_HOST` without `VIRTUAL_HOST` | 🚫 | See non-goals. |
 
 ## mTLS / Auth / Access control
 
 | Feature | Status | Notes / item |
 |---|---|---|
 | Mutual TLS (`DOCKYARP_CLIENT_CERT` + CA), per-host enforcement | ✅ | CA validation + enforcement; handshake proven by the Aspire e2e (step-ca). |
+| Per-vhost client CA / CRL (`<VIRTUAL_HOST>.ca.crt`, `<VIRTUAL_HOST>.crl.pem`) | ⛔ | Only the global `Tls:ClientCaCertificatePath`/`Tls:ClientCrlPath` exist → [`add-per-host-mtls-ca`](items/add-per-host-mtls-ca.md). |
 | Basic Auth (`DOCKYARP_AUTH_*` labels) | ✅ | Label-based. |
 | `ssl_verify_client=optional` passthrough + CRL + global CA | ✅ | A verified client cert is forwarded to the backend as `X-SSL-Client-Verify: SUCCESS` + `X-SSL-Client-S-DN`/`I-DN` (client-supplied values stripped). `optional` is genuinely non-blocking — the handshake is per-host (`required` strict / `optional` permissive / `none` not prompted), an untrusted/revoked cert never drops the connection, and the backend receives `FAILED`/`NONE` to decide for itself. `Tls:ClientCrlPath` (global, matching the existing global-only CA) rejects a revoked certificate alongside the CA-chain check. Proven end-to-end against a real TLS handshake, not just unit-tested (`add-mtls-optional-passthrough`, `add-mtls-optional-crl`). |
 | htpasswd files (per vhost + per path) | ✅ | bcrypt / apr1 / SHA1; `Security:HtpasswdDirectory`; hot-reloaded. |
@@ -113,6 +148,7 @@ docker-gen exposes both `.Env` and `.Labels` with no precedence — the template
 |---|---|---|
 | Network selection (preferred network, skip Swarm `ingress`) | ✅ | Deterministic. |
 | Health-aware (exclude unhealthy/starting; react to `health_status`) | ✅ | |
+| Network attach/detach events (docker-gen `-event-filter event=connect/disconnect`) | ⛔ | Only `container` events are mapped; `docker network connect` after start is missed until an unrelated reconcile → [`add-network-event-reconcile`](items/add-network-event-reconcile.md). |
 | `DOCKER_CONTAINER_FILTERS` (scope discovery) | ✅ | `Docker:ContainerFilters` (map key→values) applied to the authoritative container listing. |
 | Host-network-mode backends | ✅ | `Docker:HostAddress` targets the host on `VIRTUAL_PORT`; skipped with a warning if unset. Live reachability proven end-to-end (`HostNetworkModeTests`, `tests/DockYarp.E2E.Tests/`) — Docker Desktop requires its "Enable host networking" beta setting, native Linux CI needs none. |
 | IPv6 listeners (`ENABLE_IPV6`) + `PREFER_IPV6_NETWORK` | ✅ | Edge listens dual-stack by default (Kestrel `ListenAnyIP` on `[::]`, no toggle needed); `Docker:PreferIpv6` forwards to a backend's IPv6 address (single family, IPv4/IPv6 fallback). Live IPv6-network e2e deferred. |
@@ -145,3 +181,8 @@ docker-gen exposes both `.Env` and `.Labels` with no precedence — the template
   keep the Docker socket off nginx, which the socket-proxy already solves for us.
 - **`RESOLVERS`** — DNS resolution is handled by .NET, not an nginx `resolver` directive.
 - **Response buffering to disk** — YARP streams by default (a feature, not a gap).
+- **acme-companion container side-effects** — `ACME_RESTART_CONTAINER` needs write access to the Docker API (the
+  socket-proxy is read-only by design) and `ACME_PRE_HOOK`/`ACME_POST_HOOK` need a shell (the chiseled image has
+  none). Certificates for hosts DockYarp does not route (`ACME_STANDALONE_CERTS`, `ACME_HOST` without
+  `VIRTUAL_HOST`, used to feed certs to mail/FTPS containers) serve the same purpose and are left out with them;
+  the PEM files in the certificate directory remain mountable by other containers.
