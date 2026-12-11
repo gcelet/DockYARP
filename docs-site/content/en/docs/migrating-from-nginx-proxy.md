@@ -84,6 +84,13 @@ services:
       CONTAINERS: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:   # self-healing, see Deployment > "Socket proxy: recovering from a recreated Docker socket"
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2375/_ping || kill 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped   # required: the healthcheck relies on it
 
   dockyarp:
     image: ghcr.io/gcelet/dockyarp           # or dockyarp:local for a local build
@@ -230,6 +237,13 @@ services:
       CONTAINERS: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:   # self-healing, see Deployment > "Socket proxy: recovering from a recreated Docker socket"
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2375/_ping || kill 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped   # required: the healthcheck relies on it
 
   dockyarp:
     image: ghcr.io/gcelet/dockyarp           # or dockyarp:local for a local build

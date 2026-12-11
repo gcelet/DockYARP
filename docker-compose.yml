@@ -13,6 +13,17 @@ services:
       CONTAINERS: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Self-healing: the socket is mounted as a file, so the proxy stays bound to the inode it started with. If the
+    # host recreates the socket (e.g. a Docker package upgrade under live-restore) the proxy is left on a dead
+    # socket and discovery freezes silently. Docker never restarts a container just for being unhealthy, so the
+    # probe ends PID 1 (haproxy) itself and the restart policy below brings the proxy back on the current socket.
+    # See https://gcelet.github.io/DockYARP/docs/deployment/#socket-proxy-recovering-from-a-recreated-docker-socket
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2375/_ping || kill 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
 
   dockyarp:
