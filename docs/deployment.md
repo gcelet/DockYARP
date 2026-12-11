@@ -44,10 +44,25 @@ dockerproxy:
   image: tecnativa/docker-socket-proxy
   environment: { CONTAINERS: "1" }        # + the image's default event stream
   volumes: [ "/var/run/docker.sock:/var/run/docker.sock:ro" ]
+  healthcheck:                            # self-healing, see below
+    test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2375/_ping || kill 1"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 10s
+  restart: unless-stopped                 # required: the healthcheck relies on it
 dockyarp:
   environment:
     Docker__DockerEndpoint: "tcp://dockerproxy:2375"
 ```
+
+The socket is mounted as a **file**, so the proxy stays bound to the inode it started with. When the host recreates
+the socket while the proxy keeps running (typically a Docker package upgrade with `live-restore`), the proxy answers
+`503` to everything and discovery freezes silently: DockYarp keeps serving its last routes, but ignores new
+containers and label changes. Docker never restarts a container for being unhealthy, so the probe ends PID 1
+itself and the restart policy brings the proxy back on the current socket. The docs site's
+[Deployment page](https://gcelet.github.io/DockYARP/docs/deployment/#socket-proxy-recovering-from-a-recreated-docker-socket)
+covers the diagnosis and the host-level alternatives.
 
 **Group membership (alternative).** [`examples/docker-compose.group-add.yml`](../examples/docker-compose.group-add.yml)
 keeps a direct socket mount and adds the container to the socket's owning group. Provide the host GID first:
@@ -56,6 +71,11 @@ keeps a direct socket mount and adds the container to the socket's owning group.
 export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
 docker compose -f examples/docker-compose.group-add.yml up -d --build
 ```
+
+This mode has the same stale-socket exposure as the proxy, and DockYarp's chiseled image has no shell to run a
+self-healing healthcheck. Restart DockYarp after a Docker upgrade, or use a host-level alternative from the page
+linked above.
+
 - **TLS**: the local demo uses HTTP + the self-signed fallback. Real ACME certificates need public DNS and
   the production ACME directory (see [tls-acme.md](tls-acme.md)).
 

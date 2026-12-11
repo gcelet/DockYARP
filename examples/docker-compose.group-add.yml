@@ -6,6 +6,12 @@
 #   export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
 #   docker compose -f examples/docker-compose.group-add.yml up -d --build
 #
+# Caveat: the socket is mounted as a file, bound to the inode present when the container starts. If the host
+# recreates the socket while DockYarp keeps running (e.g. a Docker package upgrade under live-restore), discovery
+# freezes silently until DockYarp restarts. The chiseled image has no shell, so it cannot self-heal with a
+# healthcheck the way the socket proxy in docker-compose.yml does. See the docs' Deployment page ("Socket proxy:
+# recovering from a recreated Docker socket") for host-level alternatives.
+#
 # The build context is the repository root (one level up from this file).
 services:
   dockyarp:
