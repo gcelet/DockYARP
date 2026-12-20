@@ -42,7 +42,7 @@ jobs:
         with:
           node-version: 24
 
-      # Delegate to the single Fallout build path: npm ci (pinned Hugo Extended + PostCSS) then Hugo -> docs-site/public.
+      # Delegate to the single Fallout build path: npm ci (pinned Hugo + Dart Sass + PostCSS) then Hugo -> docs-site/public.
       - name: Build the site (Fallout Docs)
         run: ./build.sh Docs
 

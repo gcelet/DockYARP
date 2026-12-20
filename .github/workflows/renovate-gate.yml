@@ -1,6 +1,7 @@
 name: Renovate full gate
 
-# Renovate PRs get the full quality gate (unit + integration + end-to-end + a local Docker image build) before
+# Renovate PRs get the full quality gate (unit + integration + end-to-end + a local Docker image build + the docs
+# site build) before
 # platformAutomerge is allowed to merge them — the regular `CI` workflow only runs the fast Test gate for every
 # PR. Scoped to renovate[bot] via step-level `if:` (not a job-level `if:`), not the workflow's own `pull_request`
 # trigger: a job skipped by a job-level `if:` never reports a check status at all, which would leave this check
@@ -30,6 +31,7 @@ jobs:
         with:
           # GitVersion (run by the Fallout build) needs the full history + tags to compute the version.
           fetch-depth: 0
+          submodules: recursive   # the Docsy theme is a git submodule (Docs target)
 
       - name: Set up .NET (pinned by global.json)
         if: github.event.pull_request.user.login == 'renovate[bot]'
@@ -46,11 +48,20 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-
 
-      # The full Fallout Release gate: Test -> E2E -> DockerImage. DockerImage only loads the image locally
-      # (no push/registry credentials needed) — this validates the build end to end without publishing anything.
+      - name: Set up Node (Docs target)
+        if: github.event.pull_request.user.login == 'renovate[bot]'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The full Fallout Release gate: Test -> E2E -> DockerImage, plus Docs. DockerImage only loads the image
+      # locally (no push/registry credentials needed) — this validates the build end to end without publishing
+      # anything. Docs is here, not only in the path-filtered docs.yml, because this check is required: any
+      # Renovate update that breaks the docs build (npm, the Docsy submodule, Fallout, actions…) cannot automerge.
+      # The job name is the required-check context: keep it unchanged.
       - name: Full gate
         if: github.event.pull_request.user.login == 'renovate[bot]'
-        run: ./build.sh Release
+        run: ./build.sh Release Docs
 
       # Mirrors image.yml's own step — the runner is torn down after the job ends, so without this a CI-only
       # E2E failure here is only ever diagnosable from the console tail, never the other resources' own logs.

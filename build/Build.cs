@@ -150,13 +150,13 @@ class Build : FalloutBuild
             .SetInformationalVersion(VersionDetails.InformationalVersion)));
 
     // Builds the documentation site reproducibly (docs-site/, Hugo + Docsy), isolated from the .NET solution.
-    // `npm ci` installs the pinned Hugo Extended + PostCSS and initializes the Docsy submodule (the `prepare`
+    // `npm ci` installs the pinned Hugo + Dart Sass + PostCSS and initializes the Docsy submodule (the `prepare`
     // script); Hugo then renders the static site into docs-site/public. Requires Node/npm on PATH
     // (CI: actions/setup-node). The CI workflow uploads docs-site/public as the GitHub Pages artifact.
     Target Docs => _ => _
         .Executes(() =>
         {
-            // Project deps (pinned Hugo Extended + PostCSS) + the Docsy submodule (the `prepare` script).
+            // Project deps (pinned Hugo + Dart Sass + PostCSS) + the Docsy submodule (the `prepare` script).
             NpmCi(s => s.SetProcessWorkingDirectory(DocsDirectory));
 
             // Vendor Docsy's SCSS deps (Bootstrap, Font Awesome) into themes/docsy/theme/node_modules, which its

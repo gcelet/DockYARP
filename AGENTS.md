@@ -39,7 +39,7 @@ between work sessions. The entry point is the parity backlog `openspec/backlog/`
 
 **Exception: Renovate's own automerges.** A dependency bump that Renovate opens and merges on its own —
 checks green, `automerge` fires — needs no backlog item. It is exempt precisely *because* it is already fully
-verified end-to-end by the same gate every other change goes through (Test, E2E, DockerImage, SBOM,
+verified end-to-end by the same gate every other change goes through (Test, E2E, DockerImage, Docs, SBOM,
 vulnerability scan), so there is no unverified decision to lose track of. Only a Renovate update that fails to
 automerge and needs a real source/config change to unblock follows the loop below like any other change.
 

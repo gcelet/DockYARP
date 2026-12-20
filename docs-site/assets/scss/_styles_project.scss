@@ -1,6 +1,7 @@
 //
 // DockYARP — Docsy custom styles
 //
+@use "sass:color";
 
 // Self-hosted web fonts (Space Grotesk + JetBrains Mono); no external font request.
 @import "fonts_project";
@@ -56,7 +57,7 @@
     background: $dy-violet;
     border-color: $dy-violet;
     font-weight: 600;
-    &:hover { background: darken($dy-violet, 6%); border-color: darken($dy-violet, 6%); }
+    &:hover { background: color.adjust($dy-violet, $lightness: -6%); border-color: color.adjust($dy-violet, $lightness: -6%); }
   }
   .btn-secondary {
     background: transparent;

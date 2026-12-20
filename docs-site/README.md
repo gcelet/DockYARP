@@ -6,8 +6,9 @@ from the .NET solution.
 ## Requirements
 
 - **Node.js** — managed by **fnm** on this machine (not active by default: activate fnm first). Node is the only
-  toolchain dependency: **Hugo Extended is pinned as an npm devDependency** (`hugo-extended`), so no ambient Hugo
-  install is needed; PostCSS/autoprefixer also come from npm.
+  toolchain dependency: **Hugo and Dart Sass are pinned as npm devDependencies** (`hugo-extended`, whose name
+  predates Hugo 0.170 dropping the extended edition, and `sass-embedded`), so no ambient Hugo or Sass install is
+  needed: npm scripts put both on Hugo's `PATH`. PostCSS/autoprefixer also come from npm.
 - **No Go / no Hugo Modules.** Docsy is a **Git submodule**, initialized automatically by `npm install` (the
   `prepare` script) — no Go toolchain.
 
@@ -15,14 +16,14 @@ from the .NET solution.
 
 ```bash
 cd docs-site
-npm install     # pinned Hugo Extended + PostCSS, and initializes the Docsy submodule (prepare script)
+npm install     # pinned Hugo + Dart Sass + PostCSS, and initializes the Docsy submodule (prepare script)
 ```
 
 ## Run
 
 ```bash
 # One-time (or after a clean checkout): vendor Docsy's SCSS deps (Bootstrap, Font Awesome) into the theme.
-npm install --prefix themes/docsy/theme --omit=dev --omit=peer   # requires Node >= 24 (Docsy v0.16)
+npm install --prefix themes/docsy/theme --omit=dev --omit=peer   # requires Node >= 24 (Docsy v0.18)
 npm run serve     # http://localhost:1313/  (Hugo from node_modules/.bin)
 npm run build     # production build into public/
 ```
