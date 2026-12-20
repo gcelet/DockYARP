@@ -15,6 +15,7 @@
   "nuget": { "enabled": true },
   "github-actions": { "enabled": true },
   "npm": { "enabled": true },
+  "git-submodules": { "enabled": true },
   "packageRules": [
     {
       "description": "Pins use the :pushpin: gitmoji convention.",
@@ -50,6 +51,11 @@
       "groupName": "npm dependencies",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch", "digest"]
+    },
+    {
+      "description": "The Docsy theme submodule follows Docsy's `release` branch (.gitmodules), so each bump is a Docsy release.",
+      "groupName": "Docsy theme",
+      "matchManagers": ["git-submodules"]
     },
     {
       "description": "Catch-all: CI workflow actions.",

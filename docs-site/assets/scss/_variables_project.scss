@@ -2,6 +2,7 @@
 // DockYARP — Docsy brand variables
 // Loaded before Bootstrap/Docsy so every derived colour follows the brand.
 //
+@use "sass:color";
 
 // ---- Brand palette -------------------------------------------------------
 $dy-ink:        #0F1226; // primary surface / navbar / code blocks
@@ -56,7 +57,7 @@ $td-sidebar-border-color: $dy-mist;
 $td-box-colors: $dy-ink, $dy-violet, $dy-blue, $dy-teal, $dy-ink-deep, $dy-slate;
 
 $link-color: $dy-violet;
-$link-hover-color: darken($dy-violet, 8%);
+$link-hover-color: color.adjust($dy-violet, $lightness: -8%);
 
 $navbar-dark-color:        rgba(255, 255, 255, 0.72);
 $navbar-dark-hover-color:  #FFFFFF;
