@@ -12,7 +12,7 @@ carrying the DockYARP brand identity. The site SHALL define navigable sections (
 Configuration, Architecture, Deployment, Contributing) and SHALL render correctly in both light and dark themes.
 
 #### Scenario: Site builds from the repository content
-- **WHEN** the site is built with Hugo Extended (Docsy resolved, dependencies installed)
+- **WHEN** the site is built with Hugo and Dart Sass (Docsy resolved, dependencies installed)
 - **THEN** a complete static site is generated from `docs-site/` with a working navigation and section hierarchy
 
 #### Scenario: Both themes are supported
@@ -170,15 +170,15 @@ image to reach the Docker API at all, not an optional hardening choice.
   aren't reachable in that topology
 
 ### Requirement: Continuous documentation build and publish
-The documentation site SHALL be built **reproducibly** — with a pinned Hugo Extended toolchain and no ambient
+The documentation site SHALL be built **reproducibly** — with a pinned Hugo and Dart Sass toolchain and no ambient
 dependency — via a dedicated build target, and SHALL be published to a static host (GitHub Pages by default) by CI:
 a build check on every pull request, and a build-and-publish on every push to the default development branch. The
 documentation build SHALL be isolated from the application build so the two do not cross-contaminate.
 
 #### Scenario: Reproducible local/CI build
 - **WHEN** the documentation build target runs
-- **THEN** it installs the pinned Hugo Extended toolchain and produces a complete static site, with no reliance on an
-  ambiently-installed Hugo
+- **THEN** it installs the pinned Hugo and Dart Sass toolchain and produces a complete static site, with no
+  reliance on an ambiently-installed Hugo or Sass
 
 #### Scenario: Published on push to the development branch
 - **WHEN** a commit that changes the documentation is pushed to the default development branch
@@ -311,3 +311,16 @@ diagnose it, the immediate fix and the alternatives.
 - **WHEN** a reader looks at the group-add (direct socket mount) alternative
 - **THEN** it states that the same stale-mount exposure applies and that the DockYarp image cannot self-heal it
   with a healthcheck
+
+### Requirement: Current documentation toolchain
+The documentation theme (Docsy) and the documentation toolchain SHALL be tracked by the project's dependency
+automation, and an automated update to either SHALL be merged automatically only once every check on it has
+passed, including the documentation build.
+
+#### Scenario: A theme release is proposed
+- **WHEN** Docsy publishes a new release
+- **THEN** the dependency automation proposes the theme update as a pull request
+
+#### Scenario: A breaking toolchain update is not automerged
+- **WHEN** an automated documentation dependency update makes the documentation build fail
+- **THEN** it is not merged automatically
