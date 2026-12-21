@@ -5,18 +5,18 @@
   <!-- App dependencies -->
   <ItemGroup>
     <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
-    <PackageVersion Include="Docker.DotNet.Enhanced" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.NativeHttp" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.Unix" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.NPipe" Version="4.3.3" />
-    <PackageVersion Include="Docker.DotNet.Enhanced.X509" Version="4.3.3" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
+    <PackageVersion Include="Docker.DotNet.Enhanced" Version="4.6.0" />
+    <PackageVersion Include="Docker.DotNet.Enhanced.NativeHttp" Version="4.6.0" />
+    <PackageVersion Include="Docker.DotNet.Enhanced.Unix" Version="4.6.0" />
+    <PackageVersion Include="Docker.DotNet.Enhanced.NPipe" Version="4.6.0" />
+    <PackageVersion Include="Docker.DotNet.Enhanced.X509" Version="4.6.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.17.0-beta.1" />
     <PackageVersion Include="System.IO.Abstractions" Version="23.1.1" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="RazorSlices" Version="0.12.2" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.2.0" />
     <!-- DockYarp.Tls's own CRL parsing (add-mtls-optional-crl) uses this package's X509Crl/X509CrlParser
@@ -55,9 +55,9 @@
   </ItemGroup>
   <!-- Build dependencies -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Build" Version="18.11.0" />
-    <PackageVersion Include="Microsoft.Build.Tasks.Core" Version="18.11.0" />
-    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="18.11.0" />
-    <PackageVersion Include="Fallout.Common" Version="10.4.0" />
+    <PackageVersion Include="Microsoft.Build" Version="18.13.1" />
+    <PackageVersion Include="Microsoft.Build.Tasks.Core" Version="18.13.1" />
+    <PackageVersion Include="Microsoft.Build.Utilities.Core" Version="18.13.1" />
+    <PackageVersion Include="Fallout.Common" Version="10.5.1" />
   </ItemGroup>
 </Project>
