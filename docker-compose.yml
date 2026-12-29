@@ -7,7 +7,7 @@
 services:
   # Minimal, read-only Docker API gateway; the only component that touches the socket.
   dockerproxy:
-    image: tecnativa/docker-socket-proxy@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774
+    image: tecnativa/docker-socket-proxy@sha256:db498882be4d6725fecebfe4654e69738ace919c783702d7116dd650aeeda57a
     environment:
       # Discovery needs to list/inspect containers; the image enables the event stream by default.
       CONTAINERS: "1"
