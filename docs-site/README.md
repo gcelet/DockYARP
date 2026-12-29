@@ -23,7 +23,7 @@ npm install     # pinned Hugo + Dart Sass + PostCSS, and initializes the Docsy s
 
 ```bash
 # One-time (or after a clean checkout): vendor Docsy's SCSS deps (Bootstrap, Font Awesome) into the theme.
-npm install --prefix themes/docsy/theme --omit=dev --omit=peer   # requires Node >= 24 (Docsy v0.18)
+npm install --prefix themes/docsy/theme --omit=dev --omit=peer   # requires Node >= 24 (Docsy v0.19)
 npm run serve     # http://localhost:1313/  (Hugo from node_modules/.bin)
 npm run build     # production build into public/
 ```
