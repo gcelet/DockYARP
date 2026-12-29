@@ -165,13 +165,13 @@ Per-container variables below are read from the proxied container, globals from 
 |---|---|---|
 | Static configuration source (file) | ✅ | JSON variant, merged with precedence. |
 | Custom error pages | ✅ | DockYarp-generated errors. |
-| Access logging (structured + JSON + disable) | ✅ | `LOG_JSON`/`DISABLE_ACCESS_LOGS` covered. Every proxied request is logged whatever its path (only DockYarp's own scrape endpoint is excluded); `RemoteIp` writes IPv4 clients as plain IPv4. The default line starts with the client address; `RouteId`/`ClusterId`/`Destination` name the serving application; control characters are escaped as `\xNN` (no log forging). |
+| Access logging (structured + JSON + disable) | ✅ | `LOG_JSON`/`DISABLE_ACCESS_LOGS` covered. Every proxied request is logged whatever its path (only DockYarp's own scrape endpoint is excluded); `RemoteIp` writes IPv4 clients as plain IPv4. The default line starts with the client address; `RouteId`/`ClusterId`/`Destination` name the serving application; control characters are escaped as `\xNN` (no log forging). No query string in the default logs; credential-like parameters are masked in `Query`/`Referer` (nginx-proxy logs them as received). |
 | Admin API (`/api/*`) + Prometheus `/metrics` | ✅ | |
 | Graceful shutdown | ✅ | |
 | `vhost.d`-style per-vhost/global config + route override | ✅ | Structured overrides: per-host/`default` response headers + static-route replacement (not raw nginx; request-headers/location = future structured additions). |
 | `SERVER_TOKENS` (hide/adjust `Server`) | ✅ | Suppressed by default; global `Security:ServerHeader` for a custom value; per-host `SERVER_TOKENS=off` opts a host out. |
 | `DEBUG_ENDPOINT`-style config dump | ✅ | Admin `GET /api/resolve?host=&path=` returns the effective route/transforms/TLS/security/cluster (API-key protected). |
-| Custom `LOG_FORMAT` template | ✅ | `AccessLog:Fields` selects an ordered field set (structured analog of `LOG_FORMAT`). |
+| Custom `LOG_FORMAT` template | ✅ | `AccessLog:Fields` selects an ordered field set (structured analog of `LOG_FORMAT`). `Query`/`Referer` are masked, extensible with `AccessLog:MaskedQueryParameters`. |
 
 ## Non-goals (architectural — deliberately not ported)
 
