@@ -1,5 +1,6 @@
 namespace DockYarp.Docker.Discovery;
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using DockYarp.Core.Configuration;
 using DockYarp.Core.Interfaces;
 using DockYarp.Core.Models;
+using DockYarp.Docker.Labels;
 using DockYarp.Docker.Mapping;
 using DockYarp.Docker.Models;
 
@@ -31,6 +33,9 @@ public sealed class DiscoveryReconciler(
     DockerDiscoveryOptions options,
     ILogger<DiscoveryReconciler> logger)
 {
+    // Last network warning logged per container id. Passes run one at a time, so no lock is needed.
+    private Dictionary<string, string> reportedNetworkWarnings = new(StringComparer.Ordinal);
+
     /// <summary>Performs one reconciliation pass.</summary>
     /// <param name="cancellationToken">Token to cancel the operation.</param>
     /// <returns>A task that completes when the store has been updated.</returns>
@@ -45,6 +50,7 @@ public sealed class DiscoveryReconciler(
             DiscoveryLog.ContainerSkipped(logger, warning);
         }
 
+        ReportNetworkWarnings(containers);
         MergeResult merge = RouteConfigMerger.Merge([staticConfig.GetContribution(), mapResult.Contribution]);
         foreach (MergeDiagnostic diagnostic in merge.Diagnostics)
         {
@@ -55,5 +61,26 @@ public sealed class DiscoveryReconciler(
         ImmutableArray<RouteRule> routes = RouteOverrideApplier.Apply(merge.Routes, staticConfig.GetOverrides());
         store.Apply(routes, merge.Clusters);
         DiscoveryLog.Reconciled(logger, routes.Length, merge.Clusters.Length, containers.Count);
+    }
+
+    // Every Docker event triggers a pass, so a warning is logged only when it is new for its container.
+    private void ReportNetworkWarnings(IReadOnlyList<ContainerInfo> containers)
+    {
+        Dictionary<string, string> current = new(StringComparer.Ordinal);
+        foreach (ContainerInfo container in containers)
+        {
+            if (container.NetworkWarning is not { } warning || !LabelParser.DeclaresHost(container))
+            {
+                continue;
+            }
+
+            current[container.Id] = warning;
+            if (reportedNetworkWarnings.GetValueOrDefault(container.Id) != warning)
+            {
+                DiscoveryLog.NetworkWarning(logger, container.Name, warning);
+            }
+        }
+
+        reportedNetworkWarnings = current;
     }
 }

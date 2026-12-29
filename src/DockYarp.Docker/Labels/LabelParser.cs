@@ -34,6 +34,31 @@ public static class LabelParser
         return merged;
     }
 
+    /// <summary>Tells whether the container asks to be proxied.</summary>
+    /// <param name="container">The container to read.</param>
+    /// <returns><see langword="true"/> when it declares <c>VIRTUAL_HOST</c> or <c>VIRTUAL_HOST_MULTIPORTS</c>.</returns>
+    public static bool DeclaresHost(ContainerInfo container)
+    {
+        IReadOnlyDictionary<string, string> config = EffectiveConfig(container);
+        return config.ContainsKey(DockerLabels.VirtualHost) || config.ContainsKey(DockerLabels.VirtualHostMultiports);
+    }
+
+    /// <summary>Reads the Docker network the container asks to be reached on.</summary>
+    /// <param name="labels">The container labels.</param>
+    /// <param name="env">The container environment variables, which win over the labels.</param>
+    /// <returns>The network name, or <see langword="null"/> when none is given.</returns>
+    /// <remarks>Read apart from the rest because the address is chosen before the container is mapped.</remarks>
+    public static string? RequestedNetwork(
+        IReadOnlyDictionary<string, string> labels, IReadOnlyDictionary<string, string> env)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        ArgumentNullException.ThrowIfNull(env);
+        string? value = env.TryGetValue(DockerLabels.Network, out string? fromEnv)
+            ? fromEnv
+            : labels.GetValueOrDefault(DockerLabels.Network);
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
     /// <summary>Attempts to parse the container's configuration (env vars + labels) into a configuration.</summary>
     /// <param name="container">The container to parse.</param>
     /// <param name="config">The parsed configuration when successful.</param>

@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 
+using DockYarp.Docker.Labels;
 using DockYarp.Docker.Models;
 
 using global::Docker.DotNet;
@@ -35,7 +36,7 @@ public sealed class DockerContainerSource : IContainerSource, IDisposable
     private readonly IDictionary<string, IDictionary<string, bool>>? containerFilters;
 
     // Effective reachable set: the configured networks, or — resolved once on the first listing when unconfigured
-    // — the proxy's own detected networks. Read per container by ResolveAddress.
+    // — the proxy's own detected networks. Read per container by ToContainerInfo.
     private IReadOnlyCollection<string> proxyNetworks;
     private bool proxyNetworksResolved;
 
@@ -231,13 +232,23 @@ public sealed class DockerContainerSource : IContainerSource, IDisposable
     {
         Dictionary<string, NetworkAddresses> networks = BuildNetworks(response);
         bool hostMode = BackendAddressResolver.IsHostNetwork(networks);
+        IReadOnlyDictionary<string, string> labels = CopyLabels(response.Labels);
+        string? requestedNetwork = LabelParser.RequestedNetwork(labels, env);
+
+        // Host mode has no container IP, so there is no network to choose.
+        NetworkSelection selection = hostMode
+            ? NetworkSelection.None
+            : NetworkAddressSelector.Select(
+                networks, requestedNetwork, preferredNetwork, proxyNetworks, addressFamilyPreference);
         return new()
         {
             Id = response.ID,
             Name = ResolveName(response.Names),
-            Address = ResolveAddress(response, networks, hostMode),
+            Address = BackendAddressResolver.Resolve(
+                networks, hostAddress, selection.Address, ResolveName(response.Names), proxyNetworks),
+            NetworkWarning = selection.Describe(requestedNetwork),
             IsHostNetwork = hostMode,
-            Labels = CopyLabels(response.Labels),
+            Labels = labels,
             Env = env,
             ExposedPorts = ResolvePorts(response.Ports),
             Health = ContainerStatusParser.ParseHealth(response.Status),
@@ -259,18 +270,6 @@ public sealed class DockerContainerSource : IContainerSource, IDisposable
                 pair => new NetworkAddresses(pair.Value?.IPAddress, pair.Value?.GlobalIPv6Address),
                 StringComparer.Ordinal)
             : new Dictionary<string, NetworkAddresses>(StringComparer.Ordinal);
-
-    private string ResolveAddress(ContainerListResponse response, Dictionary<string, NetworkAddresses> networks, bool hostMode)
-    {
-        // Host mode has no container IP; otherwise select by network (preferred, ingress skipped, reachable-only,
-        // deterministic) and address family (IPv4 by default, IPv6 when Docker:PreferIpv6). The resolver falls back
-        // to the host address, empty (skip), or the container name.
-        string? ip = hostMode
-            ? null
-            : NetworkAddressSelector.Select(networks, preferredNetwork, proxyNetworks, addressFamilyPreference);
-        return BackendAddressResolver.Resolve(
-            networks, hostAddress, ip, ResolveName(response.Names), proxyNetworks);
-    }
 
     private static ImmutableArray<int> ResolvePorts(IList<PortSummary>? ports)
     {

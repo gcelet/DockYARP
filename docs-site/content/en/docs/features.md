@@ -16,7 +16,9 @@ reconciling live as containers start and stop.
   replicas keep serving. When a host has no other container, it answers `503` with `Retry-After: 10` (your `503.html`
   [error page](#custom-error-pages) applies) until one is ready, even if a default host or a wildcard could match.
   Its certificate is requested meanwhile. Set `Docker:RouteStartingContainers` to route to `starting` containers.
-- **Network selection**: on multi-network setups, `Docker:PreferredNetwork` picks the backend address;
+- **Network selection**: on multi-network setups, `Docker:PreferredNetwork` picks the backend address, or
+  `DOCKYARP_NETWORK` on a container for that container alone. When several networks fit and neither is set, the first
+  by name is used and a warning lists them: if the application does not listen there, requests end in `502`.
   `Docker:ProxyNetworks` restricts selection to a network the proxy shares (reachable), and `Docker:HostAddress`
   reaches host-network backends (which have no container IP).
 - **IPv6**: the edge listens dual-stack by default (IPv6 **and** IPv4 clients are served — no toggle needed, unlike

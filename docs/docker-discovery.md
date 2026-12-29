@@ -56,11 +56,15 @@ one. `unhealthy` containers are never used.
 ## Network address selection
 
 A container on several networks has several IPs; only the IP on a network the proxy shares is reachable.
-DockYarp selects the forwarded address as follows: if `PreferredNetwork` is configured and the container
+DockYarp selects the forwarded address as follows: if the container sets `DOCKYARP_NETWORK` and both it and the proxy
+are attached to that network, its IP is used; otherwise, if `PreferredNetwork` is configured and the container
 is attached to it, that network's IP is used; otherwise it picks deterministically (ordinal by network
 name), **skipping** the Swarm `ingress` network; if no network address is available it falls back to the
 container name (resolvable on a shared network). Set `PreferredNetwork` to the network the proxy shares with
 its backends.
+
+Two situations are logged as a warning, once per container that declares a host: a `DOCKYARP_NETWORK` that cannot be
+used, and a guess between several usable networks when no setting decides. Both name the usable networks.
 
 ## Configuration
 

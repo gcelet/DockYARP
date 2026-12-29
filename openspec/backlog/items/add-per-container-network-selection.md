@@ -4,8 +4,8 @@ capability: docker-discovery
 agent: AG-DD
 tier: B-runtime
 priority: medium
-status: backlog
-nginx-proxy: picks a reachable network shared with the proxy; no per-container choice (to re-check)
+status: proposed
+nginx-proxy: first reachable network by name, no per-container choice (nginx.tmpl, checked 2026-12-29)
 provenance: 2026-12-29, field feedback from an nginx-proxy migration
 ---
 

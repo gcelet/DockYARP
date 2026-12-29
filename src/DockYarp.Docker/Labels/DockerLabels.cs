@@ -87,6 +87,9 @@ public static class DockerLabels
     /// <summary>Maximum concurrent connections opened to the cluster's backend (YARP <c>MaxConnectionsPerServer</c>).</summary>
     public const string MaxConnections = "DOCKYARP_MAX_CONNECTIONS";
 
+    /// <summary>Docker network whose address receives the container's traffic; wins over <c>Docker:PreferredNetwork</c>.</summary>
+    public const string Network = "DOCKYARP_NETWORK";
+
     /// <summary>Basic Auth username protecting the route.</summary>
     public const string AuthUser = "DOCKYARP_AUTH_USER";
 

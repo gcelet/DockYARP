@@ -16,6 +16,9 @@ internal static partial class DiscoveryLog
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Skipped container: {Reason}")]
     public static partial void ContainerSkipped(ILogger logger, string reason);
 
+    [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Container {Container}: {Detail}")]
+    public static partial void NetworkWarning(ILogger logger, string container, string detail);
+
     [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Configuration merge [{Code}]: {Detail}")]
     public static partial void MergeDiagnostic(ILogger logger, string code, string detail);
 

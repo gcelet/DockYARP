@@ -18,6 +18,9 @@ public sealed record ContainerInfo
     /// <summary>Gets a value indicating whether the container runs in Docker host network mode.</summary>
     public bool IsHostNetwork { get; init; }
 
+    /// <summary>Gets what the operator should know about the network choice, or <see langword="null"/>.</summary>
+    public string? NetworkWarning { get; init; }
+
     /// <summary>Gets the container labels.</summary>
     public required IReadOnlyDictionary<string, string> Labels { get; init; }
 
