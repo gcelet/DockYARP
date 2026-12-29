@@ -147,7 +147,7 @@ Per-container variables below are read from the proxied container, globals from 
 | Feature | Status | Notes / item |
 |---|---|---|
 | Network selection (preferred network, skip Swarm `ingress`) | ⚠️ | Deterministic, but silent when several networks fit, with no per-container choice → [`add-per-container-network-selection`](items/add-per-container-network-selection.md). |
-| Health-aware (exclude unhealthy/starting; react to `health_status`) | ⚠️ | A host whose containers are all starting answers 404 like an unknown host → [`add-starting-container-response`](items/add-starting-container-response.md). |
+| Health-aware (exclude unhealthy/starting; react to `health_status`) | ✅ | Deliberate difference: nginx-proxy ignores health. A host with no ready container answers `503` with `Retry-After`; `Docker:RouteStartingContainers` routes to starting ones. |
 | Network attach/detach events (docker-gen `-event-filter event=connect/disconnect`) | ⛔ | Only `container` events are mapped; `docker network connect` after start is missed until an unrelated reconcile → [`add-network-event-reconcile`](items/add-network-event-reconcile.md). |
 | `DOCKER_CONTAINER_FILTERS` (scope discovery) | ✅ | `Docker:ContainerFilters` (map key→values) applied to the authoritative container listing. |
 | Host-network-mode backends | ✅ | `Docker:HostAddress` targets the host on `VIRTUAL_PORT`; skipped with a warning if unset. Live reachability proven end-to-end (`HostNetworkModeTests`, `tests/DockYarp.E2E.Tests/`) — Docker Desktop requires its "Enable host networking" beta setting, native Linux CI needs none. |
