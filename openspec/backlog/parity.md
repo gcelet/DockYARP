@@ -146,7 +146,7 @@ Per-container variables below are read from the proxied container, globals from 
 
 | Feature | Status | Notes / item |
 |---|---|---|
-| Network selection (preferred network, skip Swarm `ingress`) | ⚠️ | Deterministic, but silent when several networks fit, with no per-container choice → [`add-per-container-network-selection`](items/add-per-container-network-selection.md). |
+| Network selection (preferred network, skip Swarm `ingress`) | ✅ | Same default as nginx-proxy (first reachable network by name). `Docker:PreferredNetwork` and, per container, `DOCKYARP_NETWORK` decide; a guess between several networks is reported. |
 | Health-aware (exclude unhealthy/starting; react to `health_status`) | ✅ | Deliberate difference: nginx-proxy ignores health. A host with no ready container answers `503` with `Retry-After`; `Docker:RouteStartingContainers` routes to starting ones. |
 | Network attach/detach events (docker-gen `-event-filter event=connect/disconnect`) | ⛔ | Only `container` events are mapped; `docker network connect` after start is missed until an unrelated reconcile → [`add-network-event-reconcile`](items/add-network-event-reconcile.md). |
 | `DOCKER_CONTAINER_FILTERS` (scope discovery) | ✅ | `Docker:ContainerFilters` (map key→values) applied to the authoritative container listing. |
