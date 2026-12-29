@@ -4,7 +4,7 @@ capability: yarp-dynamic-config
 agent: AG-RP
 tier: B-runtime
 priority: high
-status: backlog
+status: proposed
 nginx-proxy: "`client_max_body_size` in a proxy-wide conf.d file"
 provenance: 2026-12-29, field feedback from an nginx-proxy migration
 ---

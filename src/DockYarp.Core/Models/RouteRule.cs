@@ -25,7 +25,8 @@ public sealed record RouteRule
     /// <summary>Gets the client-certificate (mutual TLS) requirement for this route.</summary>
     public ClientCertificateRequirement ClientCertificate { get; init; } = ClientCertificateRequirement.None;
 
-    /// <summary>Gets the optional maximum request body size (bytes) allowed before proxying this route.</summary>
+    /// <summary>Gets the maximum request body size (bytes) of this route; <c>0</c> means unlimited.</summary>
+    /// <remarks><see langword="null"/> applies the proxy-wide limit.</remarks>
     public long? MaxRequestBodySize { get; init; }
 
     /// <summary>Gets a value indicating whether the route is restricted to internal client networks (403 otherwise).</summary>

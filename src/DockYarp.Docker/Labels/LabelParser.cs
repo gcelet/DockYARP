@@ -94,7 +94,7 @@ public static class LabelParser
             ClientCertificate = ResolveClientCertificate(labels),
             ChallengeType = ParseAcmeChallenge(GetOrNull(labels, DockerLabels.AcmeChallenge)),
             ProxyTimeout = ParseTimeoutSeconds(GetOrNull(labels, DockerLabels.ProxyTimeout)),
-            MaxRequestBodySize = ParsePositiveLong(GetOrNull(labels, DockerLabels.MaxBodySize)),
+            MaxRequestBodySize = ParseByteSize(GetOrNull(labels, DockerLabels.MaxBodySize)),
             MaxConnectionsPerServer = ParsePositiveInt(GetOrNull(labels, DockerLabels.MaxConnections)),
             Auth = ParseAuth(labels),
             InternalOnly = ParseInternalOnly(labels),
@@ -129,7 +129,7 @@ public static class LabelParser
             ClientCertificate = ResolveClientCertificate(labels),
             ChallengeType = ParseAcmeChallenge(GetOrNull(labels, DockerLabels.AcmeChallenge)),
             ProxyTimeout = ParseTimeoutSeconds(GetOrNull(labels, DockerLabels.ProxyTimeout)),
-            MaxRequestBodySize = ParsePositiveLong(GetOrNull(labels, DockerLabels.MaxBodySize)),
+            MaxRequestBodySize = ParseByteSize(GetOrNull(labels, DockerLabels.MaxBodySize)),
             MaxConnectionsPerServer = ParsePositiveInt(GetOrNull(labels, DockerLabels.MaxConnections)),
             HttpsMethod = ParseHttpsMethod(GetOrNull(labels, DockerLabels.HttpsMethod)),
             Hsts = GetOrNull(labels, DockerLabels.Hsts),
@@ -241,13 +241,13 @@ public static class LabelParser
         return GetOrNull(labels, DockerLabels.ProxyTimeout) is { } raw && ParseTimeoutSeconds(raw) is null;
     }
 
-    /// <summary>Reports whether <c>DOCKYARP_MAX_BODY_SIZE</c> is present but not a positive integer.</summary>
+    /// <summary>Reports whether <c>DOCKYARP_MAX_BODY_SIZE</c> is present but not zero or a positive integer.</summary>
     /// <param name="labels">The container labels.</param>
-    /// <returns><see langword="true"/> when the value cannot be parsed as a positive number of bytes.</returns>
+    /// <returns><see langword="true"/> when the value cannot be parsed as a number of bytes (<c>0</c> means unlimited).</returns>
     public static bool HasInvalidMaxBodySize(IReadOnlyDictionary<string, string> labels)
     {
         ArgumentNullException.ThrowIfNull(labels);
-        return GetOrNull(labels, DockerLabels.MaxBodySize) is { } raw && ParsePositiveLong(raw) is null;
+        return GetOrNull(labels, DockerLabels.MaxBodySize) is { } raw && ParseByteSize(raw) is null;
     }
 
     /// <summary>Reports whether <c>EXTERNAL_HTTPS_PORT</c> is present but not a valid port.</summary>
@@ -273,8 +273,8 @@ public static class LabelParser
             ? TimeSpan.FromSeconds(seconds)
             : null;
 
-    private static long? ParsePositiveLong(string? value) =>
-        long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) && parsed > 0
+    private static long? ParseByteSize(string? value) =>
+        long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) && parsed >= 0
             ? parsed
             : null;
 

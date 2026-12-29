@@ -60,7 +60,7 @@ ForwardedTransformActions xForwardedAction =
 RoutingOptions routingOptions = builder.Configuration.GetSection("Routing").Get<RoutingOptions>() ?? new();
 builder.Services.AddSingleton(routingOptions);
 
-builder.Services.AddDockYarpReverseProxy(xForwardedAction);
+builder.Services.AddDockYarpReverseProxy(builder.Configuration, xForwardedAction);
 
 // Security options bound from the "Security" section (defaults preserved when unset).
 SecurityHeadersOptions securityOptions =
@@ -117,7 +117,7 @@ app.UseDockYarpAcmeChallenge();
 // Security (headers, HTTPS enforcement, Basic Auth) runs before the reverse proxy.
 app.UseDockYarpSecurity();
 
-// Apply per-route request limits before proxying.
+// Apply the request body-size limit (per-route, else global) before proxying.
 app.UseMiddleware<RequestBodySizeMiddleware>();
 
 // Explicit endpoints take routing precedence over YARP's catch-all. The admin API + /metrics are scoped to

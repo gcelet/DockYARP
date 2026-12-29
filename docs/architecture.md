@@ -71,7 +71,7 @@ flowchart LR
 2. **Custom error pages** — overlays `{code}.html` on DockYarp-generated error responses.
 3. **ACME HTTP-01 challenge** — `/.well-known/acme-challenge/*` over HTTP, before HTTPS enforcement.
 4. **Security** — headers/HSTS → HTTPS redirection (method + cert availability; `nohttps` refusal) → client-certificate → Basic Auth.
-5. **Request body-size limit** — per-route max body size.
+5. **Request body-size limit** — per-route max body size, else the global `Proxy:MaxRequestBodySize`.
 6. **Endpoints** — `/api/*` (admin), `/metrics`, then YARP `MapReverseProxy` (catch-all), then the default-response fallback.
 
 TLS runs at the Kestrel layer: the SNI selector picks the certificate per host (exact → wildcard parent →

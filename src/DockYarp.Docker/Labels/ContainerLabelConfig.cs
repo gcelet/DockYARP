@@ -81,7 +81,7 @@ public sealed record ContainerLabelConfig
     /// <summary>Gets the optional proxy request timeout (<c>DOCKYARP_PROXY_TIMEOUT</c>).</summary>
     public TimeSpan? ProxyTimeout { get; init; }
 
-    /// <summary>Gets the optional maximum request body size in bytes (<c>DOCKYARP_MAX_BODY_SIZE</c>).</summary>
+    /// <summary>Gets the optional maximum request body size in bytes, <c>0</c> for unlimited (<c>DOCKYARP_MAX_BODY_SIZE</c>).</summary>
     public long? MaxRequestBodySize { get; init; }
 
     /// <summary>Gets the maximum concurrent connections opened to the cluster's backend, if set.</summary>

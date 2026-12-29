@@ -602,6 +602,47 @@ public sealed class ContainerMapperTests
         result.Contribution.Routes.Single().MaxRequestBodySize.Should().Be(1048576);
     }
 
+    /// <summary>A zero body size means unlimited, for classic and multiports containers.</summary>
+    /// <param name="hostLabel">The label declaring the host.</param>
+    /// <param name="hostValue">The value of that label.</param>
+    [TestCase(DockerLabels.VirtualHost, "app.local")]
+    [TestCase(DockerLabels.VirtualHostMultiports, "app.local:\n  \"/\":\n    port: 8080")]
+    public void ZeroMaxBodySizeIsUnlimited(string hostLabel, string hostValue)
+    {
+        ContainerInfo container = DiscoveryTestData.Container(
+            "c1",
+            "10.0.0.1",
+            DiscoveryTestData.Labels(
+                (hostLabel, hostValue),
+                (DockerLabels.VirtualPort, "8080"),
+                (DockerLabels.MaxBodySize, "0")));
+
+        ContainerMapResult result = ContainerMapper.Map([container]);
+
+        result.Contribution.Routes.Single().MaxRequestBodySize.Should().Be(0);
+        result.Warnings.Should().BeEmpty();
+    }
+
+    /// <summary>An invalid body size is ignored and reported.</summary>
+    /// <param name="value">The label value.</param>
+    [TestCase("-1")]
+    [TestCase("abc")]
+    public void InvalidMaxBodySizeWarnsAndIsIgnored(string value)
+    {
+        ContainerInfo container = DiscoveryTestData.Container(
+            "c1",
+            "10.0.0.1",
+            DiscoveryTestData.Labels(
+                (DockerLabels.VirtualHost, "app.local"),
+                (DockerLabels.VirtualPort, "8080"),
+                (DockerLabels.MaxBodySize, value)));
+
+        ContainerMapResult result = ContainerMapper.Map([container]);
+
+        result.Contribution.Routes.Single().MaxRequestBodySize.Should().BeNull();
+        result.Warnings.Should().ContainSingle(warning => warning.Contains(DockerLabels.MaxBodySize, System.StringComparison.Ordinal));
+    }
+
     /// <summary>An invalid proxy-timeout value is ignored and reported.</summary>
     [Test]
     public void InvalidProxyTimeoutWarnsAndIsIgnored()

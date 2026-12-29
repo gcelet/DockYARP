@@ -119,6 +119,15 @@ The admin API and dashboard are off by default (`AdminApi:Surface: Disabled`) â€
 [Examples](/docs/examples/#dedicated-admin-host-with-its-own-https-certificate) to turn them on behind a
 dedicated host. Not required for the migration itself.
 
+### Upload size limit
+
+nginx limits request bodies to 1 MB by default, so many nginx-proxy setups raise `client_max_body_size` in a
+proxy-wide configuration file. DockYARP's default is 30 MB (30,000,000 bytes) for every host. Two settings
+replace the nginx directive, both in **bytes** (nginx's `50m` is `52428800`), with `0` for unlimited as in nginx:
+
+- `Proxy__MaxRequestBodySize` on the DockYARP container, for the whole proxy;
+- `DOCKYARP_MAX_BODY_SIZE` on a backend container, which wins over the global value for its hosts.
+
 ## Advanced migration
 
 A more involved setup looks like this: the classic separate `nginx` + `docker-gen` + `acme-companion` trio
