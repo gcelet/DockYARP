@@ -35,6 +35,7 @@ DockYarp-specific keys use the `DOCKYARP_` prefix.
 | `DOCKYARP_PROXY_TIMEOUT` | No | Proxy request timeout in seconds (cluster activity timeout). | `30` |
 | `DOCKYARP_MAX_BODY_SIZE` | No | Maximum request body size in bytes for the route; `0` means unlimited. Without it, the global `Proxy:MaxRequestBodySize` (default `30000000`) applies. | `1048576` |
 | `DOCKYARP_MAX_CONNECTIONS` | No | Max concurrent connections to the cluster's backend (YARP `MaxConnectionsPerServer`); unset uses YARP's default pooling. | `64` |
+| `DOCKYARP_NETWORK` | No | Docker network used to reach the container (exact name, with the Compose project prefix); wins over `Docker:PreferredNetwork`. Ignored with a warning when the container or the proxy is not on it. | `shop_backend` |
 | `DOCKYARP_AUTH_USER` | No | Basic Auth username protecting the route (with `DOCKYARP_AUTH_PASSWORD`). | `admin` |
 | `DOCKYARP_AUTH_PASSWORD` | No | Basic Auth password. | `s3cret` |
 | `DOCKYARP_AUTH_REALM` | No | Optional Basic Auth realm shown in the challenge. | `Admin area` |

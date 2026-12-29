@@ -873,4 +873,18 @@ public sealed class LabelParserTests
         LabelParser.TryParse(container, out ContainerLabelConfig? config, out _).Should().BeTrue();
         return config!;
     }
+
+    /// <summary>The requested network is read from both channels, the environment variable winning; blank means none.</summary>
+    /// <param name="label">The label value.</param>
+    /// <param name="env">The environment variable value.</param>
+    /// <param name="expected">The expected network.</param>
+    [TestCase("a", null, "a")]
+    [TestCase("a", " b ", "b")]
+    [TestCase("a", "", null)]
+    [TestCase(null, null, null)]
+    public void RequestedNetworkIsRead(string? label, string? env, string? expected) =>
+        LabelParser.RequestedNetwork(NetworkSetting(label), NetworkSetting(env)).Should().Be(expected);
+
+    private static Dictionary<string, string> NetworkSetting(string? value) =>
+        value is null ? DiscoveryTestData.Labels() : DiscoveryTestData.Labels((DockerLabels.Network, value));
 }

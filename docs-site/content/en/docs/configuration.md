@@ -56,6 +56,7 @@ compatible; DockYARP's own keys use the `DOCKYARP_` prefix.
 | `DOCKYARP_PROXY_TIMEOUT` | Per-route upstream timeout in seconds. | `30` |
 | `DOCKYARP_MAX_BODY_SIZE` | Per-route maximum request body size in bytes; `0` means unlimited. Default: the global `Proxy:MaxRequestBodySize`. | `1048576` |
 | `DOCKYARP_MAX_CONNECTIONS` | Max concurrent connections to the cluster's backend (YARP `MaxConnectionsPerServer`); unset uses YARP's default pooling. | `64` |
+| `DOCKYARP_NETWORK` | Docker network used to reach this container when it shares several with the proxy; wins over `Docker:PreferredNetwork`. Give the name Docker shows, which Compose prefixes with the project. An unusable name is ignored with a warning. | `shop_backend` |
 | `SERVER_TOKENS` | `off` suppresses the `Server` response header for the host (overrides the global value). | `off` |
 
 ### nginx-proxy namespaced label aliases
@@ -95,7 +96,7 @@ the container must listen on 80/443 directly — see [Examples](/docs/examples/#
 |-----|---------|---------|
 | `Enabled` | `false` | Turn on Docker discovery (when off, only the static configuration is applied). |
 | `DockerEndpoint` | platform default | Docker API URI (`unix:///var/run/docker.sock`, `npipe://./pipe/docker_engine`, or `tcp://…`). |
-| `PreferredNetwork` | — | Network whose container IP is preferred for the backend address. |
+| `PreferredNetwork` | — | Network whose container IP is preferred for the backend address. A container's own `DOCKYARP_NETWORK` wins. |
 | `PreferIpv6` | `false` | Forward to a backend's IPv6 address when it has one (nginx-proxy `PREFER_IPV6_NETWORK`). A single family is chosen per network, falling back to the other when the preferred one is absent. |
 | `ProxyNetworks` | auto-detected | Networks the proxy is attached to (restricts address selection to a reachable one; a backend on no shared network is skipped). When unset, DockYarp detects its own attached networks by inspecting its own container (via `HOSTNAME`). |
 | `HostAddress` | — | Address used to reach host-network backends (e.g. `host.docker.internal`). |
