@@ -99,6 +99,7 @@ the container must listen on 80/443 directly — see [Examples](/docs/examples/#
 | `PreferIpv6` | `false` | Forward to a backend's IPv6 address when it has one (nginx-proxy `PREFER_IPV6_NETWORK`). A single family is chosen per network, falling back to the other when the preferred one is absent. |
 | `ProxyNetworks` | auto-detected | Networks the proxy is attached to (restricts address selection to a reachable one; a backend on no shared network is skipped). When unset, DockYarp detects its own attached networks by inspecting its own container (via `HOSTNAME`). |
 | `HostAddress` | — | Address used to reach host-network backends (e.g. `host.docker.internal`). |
+| `RouteStartingContainers` | `false` | Route to a container whose health check is still `starting` when its host has no better one. Off, such a host answers `503` with `Retry-After` until the check passes. An `unhealthy` container is never routed to. |
 | `ContainerFilters` | — | Docker-native filters scoping discovery, e.g. `Docker:ContainerFilters:label:0 = dockyarp.enable=true`. |
 | `InitialReconnectDelay` / `MaxReconnectDelay` | `00:00:01` / `00:00:30` | Event-stream reconnect backoff. |
 | `ReconcileDebounceMin` / `ReconcileDebounceMax` | `00:00:00.250` / `00:00:02` | Coalesce a burst of Docker events into one reconcile: quiet window after the last event (extended per event), capped from the burst's first event. `ReconcileDebounceMin = 0` reconciles per event. Startup/reconnect passes are immediate. |

@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Routing;
 /// <summary>Maps the YARP reverse proxy with DockYarp's proxy pipeline.</summary>
 internal static class ReverseProxyEndpointExtensions
 {
-    /// <summary>Maps the reverse proxy: YARP's default pipeline plus connect failover.</summary>
+    /// <summary>Maps the reverse proxy: YARP's default pipeline plus connect failover and the answer of an empty cluster.</summary>
     /// <param name="endpoints">The endpoint route builder.</param>
     /// <returns>The proxy endpoint convention builder.</returns>
     /// <remarks>
@@ -16,6 +16,7 @@ internal static class ReverseProxyEndpointExtensions
     public static ReverseProxyConventionBuilder MapDockYarpReverseProxy(this IEndpointRouteBuilder endpoints) =>
         endpoints.MapReverseProxy(static proxyPipeline =>
         {
+            proxyPipeline.UseMiddleware<NoDestinationMiddleware>();
             proxyPipeline.UseSessionAffinity();
             proxyPipeline.UseMiddleware<ConnectFailoverMiddleware>();
             proxyPipeline.UseLoadBalancing();

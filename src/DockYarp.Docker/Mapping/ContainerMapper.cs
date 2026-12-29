@@ -7,6 +7,7 @@ using System.Linq;
 
 using DockYarp.Core.Configuration;
 using DockYarp.Core.Models;
+using DockYarp.Docker.Discovery;
 using DockYarp.Docker.Labels;
 using DockYarp.Docker.Models;
 
@@ -14,33 +15,39 @@ using DockYarp.Docker.Models;
 /// <remarks>
 /// Containers sharing a <c>VIRTUAL_HOST</c> are aggregated into a single cluster (one endpoint per
 /// container, keyed by container id). A container with <c>VIRTUAL_HOST_MULTIPORTS</c> instead contributes one
-/// route/cluster per host/path entry. Invalid containers are skipped and reported as warnings.
+/// route/cluster per host/path entry. Invalid containers are skipped and reported as warnings. A container
+/// excluded for its health still declares its hosts, so a host nobody can serve yet differs from an unknown one.
 /// </remarks>
 public static class ContainerMapper
 {
-    /// <summary>Maps the given containers.</summary>
+    /// <summary>Maps the given containers with the default discovery options.</summary>
     /// <param name="containers">The discovered containers.</param>
     /// <returns>The dynamic contribution plus warnings for skipped containers.</returns>
-    public static ContainerMapResult Map(IReadOnlyList<ContainerInfo> containers)
+    public static ContainerMapResult Map(IReadOnlyList<ContainerInfo> containers) =>
+        Map(containers, new DockerDiscoveryOptions());
+
+    /// <summary>Maps the given containers.</summary>
+    /// <param name="containers">The discovered containers.</param>
+    /// <param name="options">Discovery options deciding whether starting containers may be routed.</param>
+    /// <returns>The dynamic contribution plus warnings for skipped containers.</returns>
+    public static ContainerMapResult Map(IReadOnlyList<ContainerInfo> containers, DockerDiscoveryOptions options)
     {
         ArgumentNullException.ThrowIfNull(containers);
+        ArgumentNullException.ThrowIfNull(options);
 
         ImmutableArray<string>.Builder warnings = ImmutableArray.CreateBuilder<string>();
         Dictionary<string, HostGroup> hostGroups = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, MultiportGroup> multiportGroups = new(StringComparer.OrdinalIgnoreCase);
 
-        foreach (ContainerInfo container in containers)
+        // A host takes its settings from its first container, so the ones that can serve it go first (stable sort).
+        foreach (ContainerInfo container in containers.OrderBy(static container => HealthRank(container.Health)))
         {
-            // Health-aware: an unhealthy/starting container is excluded so healthy siblings still serve the host.
-            if (container.Health is ContainerHealth.Unhealthy or ContainerHealth.Starting)
-            {
-                warnings.Add($"{container.Name} ({Short(container.Id)}): excluded while {container.Health} (not routed).");
-                continue;
-            }
+            bool excluded = container.Health is ContainerHealth.Unhealthy
+                || (container.Health is ContainerHealth.Starting && !options.RouteStartingContainers);
 
             // No reachable address (e.g. host mode without a host address, or the proxy shares none of the
             // container's networks): skip rather than build a broken scheme://:port endpoint.
-            if (string.IsNullOrEmpty(container.Address))
+            if (!excluded && string.IsNullOrEmpty(container.Address))
             {
                 string reason = container.IsHostNetwork
                     ? "host-network container requires Docker:HostAddress"
@@ -51,35 +58,41 @@ public static class ContainerMapper
 
             // Effective config = labels overlaid by environment variables (env wins); read all knobs from it.
             IReadOnlyDictionary<string, string> config = LabelParser.EffectiveConfig(container);
-            if (config.ContainsKey(DockerLabels.VirtualHostMultiports))
+            bool declared = config.ContainsKey(DockerLabels.VirtualHostMultiports)
+                ? ProcessMultiports(container, config, multiportGroups, warnings)
+                : ProcessClassic(container, config, hostGroups, warnings);
+            if (excluded && declared)
             {
-                ProcessMultiports(container, config, multiportGroups, warnings);
-            }
-            else
-            {
-                ProcessClassic(container, config, hostGroups, warnings);
+                warnings.Add($"{container.Name} ({Short(container.Id)}): excluded while {container.Health} (not routed).");
             }
         }
 
-        ImmutableArray<RouteRule>.Builder routes = ImmutableArray.CreateBuilder<RouteRule>();
-        ImmutableArray<Cluster>.Builder clusters = ImmutableArray.CreateBuilder<Cluster>();
-        foreach (KeyValuePair<string, HostGroup> group in hostGroups)
-        {
-            routes.Add(group.Value.BuildRoute(group.Key));
-            clusters.Add(group.Value.BuildCluster(group.Key));
-        }
+        List<(RouteRule Route, Cluster Cluster)> mapped =
+        [
+            .. hostGroups.Select(group => (group.Value.BuildRoute(group.Key), group.Value.BuildCluster(group.Key, options))),
+            .. multiportGroups.Select(group => (group.Value.BuildRoute(group.Key), group.Value.BuildCluster(group.Key, options))),
+        ];
 
-        foreach (KeyValuePair<string, MultiportGroup> group in multiportGroups)
-        {
-            routes.Add(group.Value.BuildRoute(group.Key));
-            clusters.Add(group.Value.BuildCluster(group.Key));
-        }
+        // A host can be declared both ways; the declaration without endpoint must not hide the one that serves it.
+        HashSet<string> served = new(
+            mapped.Where(static pair => !pair.Cluster.Endpoints.IsEmpty).Select(static pair => pair.Cluster.Id),
+            StringComparer.OrdinalIgnoreCase);
+        mapped.RemoveAll(pair => pair.Cluster.Endpoints.IsEmpty && served.Contains(pair.Cluster.Id));
 
-        ConfigContribution contribution = new(ConfigSource.Dynamic, routes.ToImmutable(), clusters.ToImmutable());
+        ConfigContribution contribution = new(
+            ConfigSource.Dynamic, [.. mapped.Select(static pair => pair.Route)], [.. mapped.Select(static pair => pair.Cluster)]);
         return new ContainerMapResult(contribution, warnings.ToImmutable());
     }
 
-    private static void ProcessClassic(
+    private static int HealthRank(ContainerHealth health) =>
+        health switch
+        {
+            ContainerHealth.Starting => 1,
+            ContainerHealth.Unhealthy => 2,
+            _ => 0,
+        };
+
+    private static bool ProcessClassic(
         ContainerInfo container,
         IReadOnlyDictionary<string, string> effectiveConfig,
         Dictionary<string, HostGroup> groups,
@@ -88,7 +101,7 @@ public static class ContainerMapper
         if (!LabelParser.TryParse(container, out ContainerLabelConfig? config, out string? error))
         {
             warnings.Add($"{container.Name} ({Short(container.Id)}): {error}");
-            return;
+            return false;
         }
 
         AddCommonWarnings(container, effectiveConfig, warnings);
@@ -108,9 +121,11 @@ public static class ContainerMapper
 
             group.Add(container, config);
         }
+
+        return true;
     }
 
-    private static void ProcessMultiports(
+    private static bool ProcessMultiports(
         ContainerInfo container,
         IReadOnlyDictionary<string, string> effectiveConfig,
         Dictionary<string, MultiportGroup> groups,
@@ -120,13 +135,13 @@ public static class ContainerMapper
         if (!MultiportParser.TryParse(yaml, out ImmutableArray<MultiportEntry> entries, out string? error))
         {
             warnings.Add($"{container.Name} ({Short(container.Id)}): invalid {DockerLabels.VirtualHostMultiports}: {error}");
-            return;
+            return false;
         }
 
         if (entries.IsEmpty)
         {
             warnings.Add($"{container.Name} ({Short(container.Id)}): {DockerLabels.VirtualHostMultiports} has no valid entries.");
-            return;
+            return false;
         }
 
         AddCommonWarnings(container, effectiveConfig, warnings);
@@ -142,6 +157,8 @@ public static class ContainerMapper
 
             group.Add(container, entry);
         }
+
+        return true;
     }
 
     private static void AddCommonWarnings(
@@ -212,12 +229,33 @@ public static class ContainerMapper
 
     private static string Short(string id) => id.Length <= 12 ? id : id[..12];
 
+    /// <summary>The endpoints of one cluster, keeping starting containers apart as a last resort.</summary>
+    private sealed class EndpointSet
+    {
+        private readonly List<ClusterEndpoint> routable = [];
+        private readonly List<ClusterEndpoint> starting = [];
+
+        public void Add(ContainerInfo container, BackendScheme scheme, int port)
+        {
+            if (container.Health is ContainerHealth.Unhealthy || string.IsNullOrEmpty(container.Address))
+            {
+                return;
+            }
+
+            List<ClusterEndpoint> target = container.Health is ContainerHealth.Starting ? starting : routable;
+            target.Add(ClusterEndpoint.Create(container.Id, scheme, container.Address, port));
+        }
+
+        public ImmutableArray<ClusterEndpoint> Select(DockerDiscoveryOptions options) =>
+            routable.Count == 0 && options.RouteStartingContainers ? [.. starting] : [.. routable];
+    }
+
     private sealed class HostGroup(ContainerLabelConfig first)
     {
-        private readonly List<ClusterEndpoint> endpoints = [];
+        private readonly EndpointSet endpoints = new();
 
         public void Add(ContainerInfo container, ContainerLabelConfig config) =>
-            endpoints.Add(ClusterEndpoint.Create(container.Id, config.Scheme, container.Address, config.Port));
+            endpoints.Add(container, config.Scheme, config.Port);
 
         public RouteRule BuildRoute(string host)
         {
@@ -262,11 +300,11 @@ public static class ContainerMapper
             };
         }
 
-        public Cluster BuildCluster(string host) =>
+        public Cluster BuildCluster(string host, DockerDiscoveryOptions options) =>
             new()
             {
                 Id = host,
-                Endpoints = [.. endpoints],
+                Endpoints = endpoints.Select(options),
                 LoadBalancingPolicy = first.LoadBalancingPolicy ?? LoadBalancingPolicy.RoundRobin,
                 SessionAffinityPolicy = first.SessionAffinityPolicy ?? SessionAffinityPolicy.None,
                 RequestTimeout = first.ProxyTimeout,
@@ -277,14 +315,14 @@ public static class ContainerMapper
 
     private sealed class MultiportGroup(string host, string path, string? dest, ContainerLabelConfig common)
     {
-        private readonly List<ClusterEndpoint> endpoints = [];
+        private readonly EndpointSet endpoints = new();
 
         private static bool LetsEncryptCovers(string? letsEncryptHost, string host) =>
             letsEncryptHost is { Length: > 0 } list
             && list.Split(',').Any(candidate => string.Equals(candidate.Trim(), host, StringComparison.OrdinalIgnoreCase));
 
         public void Add(ContainerInfo container, MultiportEntry entry) =>
-            endpoints.Add(ClusterEndpoint.Create(container.Id, entry.Scheme, container.Address, entry.Port));
+            endpoints.Add(container, entry.Scheme, entry.Port);
 
         public RouteRule BuildRoute(string clusterId)
         {
@@ -328,11 +366,11 @@ public static class ContainerMapper
             };
         }
 
-        public Cluster BuildCluster(string clusterId) =>
+        public Cluster BuildCluster(string clusterId, DockerDiscoveryOptions options) =>
             new()
             {
                 Id = clusterId,
-                Endpoints = [.. endpoints],
+                Endpoints = endpoints.Select(options),
                 LoadBalancingPolicy = common.LoadBalancingPolicy ?? LoadBalancingPolicy.RoundRobin,
                 SessionAffinityPolicy = common.SessionAffinityPolicy ?? SessionAffinityPolicy.None,
                 RequestTimeout = common.ProxyTimeout,

@@ -25,7 +25,7 @@ runtime behavior through the real proxy.
 | · `MultiHost_BothHostsRoute` | One container under two `VIRTUAL_HOST`s routes on both. |
 | · `ForwardedHeaders_ArePropagated` | `X-Forwarded-*` reach the backend. |
 | · `UnknownHost_RoutesToDefaultBackend` | Unknown host → the default backend. |
-| · `UnhealthyBackend_IsExcluded` | A Docker-unhealthy container is excluded from routing. |
+| · `UnhealthyBackend_IsExcluded` | A Docker-unhealthy container gets no traffic; its host answers `503` with `Retry-After`. |
 | **RoutingTests** · `DeadSibling_IsFailedOverWithoutBadGateway` | Two discovered containers share one `VIRTUAL_HOST`, one on a port nothing listens on: every request is served by the live one (connect failover + passive exclusion wired into the live proxy pipeline), never a `502`. The admin API is polled first so the dead endpoint is provably in the cluster. |
 | · `PathRewrite_StripsPrefix` | `VIRTUAL_PATH` + `VIRTUAL_DEST=/` strips the prefix before forwarding. |
 | · `MultiPort_RoutesPerPath` | `VIRTUAL_HOST_MULTIPORTS` routes per path to different container ports. |

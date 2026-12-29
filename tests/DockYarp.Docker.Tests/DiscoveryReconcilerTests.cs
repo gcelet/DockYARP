@@ -12,6 +12,7 @@ using DockYarp.Core.Models;
 using DockYarp.Core.Stores;
 using DockYarp.Docker.Discovery;
 using DockYarp.Docker.Labels;
+using DockYarp.Docker.Models;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -24,7 +25,7 @@ public sealed class DiscoveryReconcilerTests
     {
         FakeContainerSource source = new();
         RouteConfigStore store = new();
-        DiscoveryReconciler reconciler = new(source, store, new EmptyStaticConfigProvider(), NullLogger<DiscoveryReconciler>.Instance);
+        DiscoveryReconciler reconciler = new(source, store, new EmptyStaticConfigProvider(), new DockerDiscoveryOptions(), NullLogger<DiscoveryReconciler>.Instance);
         source.SetContainers(DiscoveryTestData.Container(
             "c1",
             "10.0.0.1",
@@ -49,7 +50,7 @@ public sealed class DiscoveryReconcilerTests
         };
         RouteRule staticRoute = new() { HostPattern = "app.local", ClusterId = "app.local" };
         StaticProvider staticConfig = new(new ConfigContribution(ConfigSource.Static, [staticRoute], [staticCluster]));
-        DiscoveryReconciler reconciler = new(source, store, staticConfig, NullLogger<DiscoveryReconciler>.Instance);
+        DiscoveryReconciler reconciler = new(source, store, staticConfig, new DockerDiscoveryOptions(), NullLogger<DiscoveryReconciler>.Instance);
         source.SetContainers(DiscoveryTestData.Container(
             "c1",
             "10.0.0.1",
@@ -67,7 +68,7 @@ public sealed class DiscoveryReconcilerTests
     {
         FakeContainerSource source = new();
         RouteConfigStore store = new();
-        DiscoveryReconciler reconciler = new(source, store, new EmptyStaticConfigProvider(), NullLogger<DiscoveryReconciler>.Instance);
+        DiscoveryReconciler reconciler = new(source, store, new EmptyStaticConfigProvider(), new DockerDiscoveryOptions(), NullLogger<DiscoveryReconciler>.Instance);
         source.SetContainers(DiscoveryTestData.Container(
             "c1",
             "10.0.0.1",
@@ -78,6 +79,27 @@ public sealed class DiscoveryReconcilerTests
         await reconciler.ReconcileAsync(CancellationToken.None);
 
         store.Current.Routes.Should().BeEmpty();
+    }
+
+    /// <summary>A host without endpoint gets one when its container becomes healthy.</summary>
+    [Test]
+    public async Task HostGetsItsEndpointWhenTheContainerBecomesHealthy()
+    {
+        FakeContainerSource source = new();
+        RouteConfigStore store = new();
+        DiscoveryReconciler reconciler = new(source, store, new EmptyStaticConfigProvider(), new DockerDiscoveryOptions(), NullLogger<DiscoveryReconciler>.Instance);
+        ContainerInfo container = DiscoveryTestData.Container(
+            "c1",
+            "10.0.0.1",
+            DiscoveryTestData.Labels((DockerLabels.VirtualHost, "app.local"), (DockerLabels.VirtualPort, "8080")));
+
+        source.SetContainers(container with { Health = ContainerHealth.Starting });
+        await reconciler.ReconcileAsync(CancellationToken.None);
+        store.Current.Clusters.Single().Endpoints.Should().BeEmpty();
+
+        source.SetContainers(container with { Health = ContainerHealth.Healthy });
+        await reconciler.ReconcileAsync(CancellationToken.None);
+        store.Current.Clusters.Single().Endpoints.Should().ContainSingle();
     }
 
     private sealed class StaticProvider(ConfigContribution contribution) : IStaticConfigProvider

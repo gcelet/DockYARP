@@ -4,8 +4,8 @@ capability: docker-discovery
 agent: AG-DD
 tier: B-runtime
 priority: high
-status: backlog
-nginx-proxy: containers are routed whatever their health status (to re-check against nginx.tmpl)
+status: proposed
+nginx-proxy: containers are routed whatever their health status (nginx.tmpl has no health condition, checked 2026-12-29)
 provenance: 2026-12-29, field feedback from an nginx-proxy migration
 ---
 

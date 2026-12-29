@@ -29,6 +29,7 @@ internal static class ReverseProxyServiceCollectionExtensions
         services.AddSingleton<ISessionAffinityPolicy, ClientIpHashSessionAffinityPolicy>();
         services.AddSingleton<IPassiveHealthCheckPolicy, ConnectFailurePassiveHealthPolicy>();
         services.AddSingleton<ConnectFailoverMiddleware>();
+        services.AddSingleton<NoDestinationMiddleware>();
         services.AddReverseProxy()
             .LoadFromMemory([], [])
             .AddTransforms(context => ForwardedHeadersTransform.Apply(context, xForwardedAction));

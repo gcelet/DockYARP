@@ -31,6 +31,15 @@ unhealthy. Health is read from the container status (no extra inspect call), and
 trigger a reconciliation so a container is picked up as soon as it becomes healthy (and dropped when it
 turns unhealthy).
 
+An excluded container still declares its hosts. When nothing else serves one, its route is kept with a cluster that
+has no endpoint: requests get `503` with `Retry-After: 10` instead of the default response, after the usual HTTPS
+redirect and access checks, and the certificate is provisioned without waiting. Such a route keeps its precedence
+over a default host, a wildcard, or a shorter path. Healthy containers are mapped first, so an excluded one never
+decides the settings of a host they serve.
+
+`Docker:RouteStartingContainers` (default `false`) uses `starting` containers as endpoints when a cluster has no better
+one. `unhealthy` containers are never used.
+
 ## Event handling and failure modes
 
 - **Events handled**: `start`, `stop`, `die`, `update`, and `health_status` (container scope). Each triggers

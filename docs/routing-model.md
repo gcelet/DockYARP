@@ -70,7 +70,8 @@ Bound from the `Routing` configuration section:
 
 - **Custom error pages**: `ErrorPages:Directory` may hold `{statusCode}.html` files (e.g. `404.html`,
   `503.html`). A middleware writes the matching page as the body of a DockYarp-generated error response
-  (status ≥ 400) that has not started and has no body — covering the default response, the `nohttps`
+  (status ≥ 400) that has not started and has no body — covering the default response, the `503` of a
+  host whose containers are not ready, the `nohttps`
   refusal, and auth rejections. Bodies already streamed by a backend are left untouched.
 
 ## Configuration sources & precedence — `RouteConfigMerger`
