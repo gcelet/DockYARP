@@ -22,11 +22,13 @@ using Microsoft.Extensions.Logging;
 /// <param name="source">The container source.</param>
 /// <param name="store">The route configuration store to publish into.</param>
 /// <param name="staticConfig">The static configuration source, merged with (and winning over) discovery.</param>
+/// <param name="options">Discovery options.</param>
 /// <param name="logger">Logger for reconciliation diagnostics.</param>
 public sealed class DiscoveryReconciler(
     IContainerSource source,
     IRouteConfigStore store,
     IStaticConfigProvider staticConfig,
+    DockerDiscoveryOptions options,
     ILogger<DiscoveryReconciler> logger)
 {
     /// <summary>Performs one reconciliation pass.</summary>
@@ -37,7 +39,7 @@ public sealed class DiscoveryReconciler(
         IReadOnlyList<ContainerInfo> containers =
             await source.ListRunningContainersAsync(cancellationToken).ConfigureAwait(false);
 
-        ContainerMapResult mapResult = ContainerMapper.Map(containers);
+        ContainerMapResult mapResult = ContainerMapper.Map(containers, options);
         foreach (string warning in mapResult.Warnings)
         {
             DiscoveryLog.ContainerSkipped(logger, warning);

@@ -12,7 +12,10 @@ environment variables, and application settings referenced here.
 DockYARP watches the Docker daemon and builds its routes from each container's labels/environment variables,
 reconciling live as containers start and stop.
 
-- **Health-aware**: a container failing its Docker health check is excluded, so healthy replicas keep serving.
+- **Health-aware**: a container whose Docker health check is failing or still `starting` gets no traffic, so healthy
+  replicas keep serving. When a host has no other container, it answers `503` with `Retry-After: 10` (your `503.html`
+  [error page](#custom-error-pages) applies) until one is ready, even if a default host or a wildcard could match.
+  Its certificate is requested meanwhile. Set `Docker:RouteStartingContainers` to route to `starting` containers.
 - **Network selection**: on multi-network setups, `Docker:PreferredNetwork` picks the backend address;
   `Docker:ProxyNetworks` restricts selection to a network the proxy shares (reachable), and `Docker:HostAddress`
   reaches host-network backends (which have no container IP).

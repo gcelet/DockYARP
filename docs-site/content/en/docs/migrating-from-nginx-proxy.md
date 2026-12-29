@@ -119,6 +119,14 @@ The admin API and dashboard are off by default (`AdminApi:Surface: Disabled`) â€
 [Examples](/docs/examples/#dedicated-admin-host-with-its-own-https-certificate) to turn them on behind a
 dedicated host. Not required for the migration itself.
 
+### Containers with a health check
+
+nginx-proxy ignores Docker health checks and routes to a container as soon as it runs. DockYARP waits for the check to
+pass: until then, a host with no other container answers `503` with `Retry-After`. With a slow check (a long
+`interval` or `start_period`) this can last minutes after each start. Either shorten the check, for example with
+Docker's `start_interval` option, or set `Docker__RouteStartingContainers=true` on the DockYARP container to route to
+starting containers as nginx-proxy does. A container that is `unhealthy` is never routed to.
+
 ### Upload size limit
 
 nginx limits request bodies to 1 MB by default, so many nginx-proxy setups raise `client_max_body_size` in a

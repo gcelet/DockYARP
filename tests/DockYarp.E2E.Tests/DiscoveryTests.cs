@@ -1,5 +1,7 @@
 namespace DockYarp.E2E.Tests;
 
+using System;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -57,13 +59,16 @@ public sealed class DiscoveryTests : E2ETestBase
         EchoId(echo).Should().Be("default");
     }
 
-    /// <summary>A backend failing its Docker health check is excluded; its host falls through to the default.</summary>
+    /// <summary>A backend failing its Docker health check gets no traffic: its host answers that it is not ready.</summary>
     [Test]
     public async Task UnhealthyBackend_IsExcluded()
     {
-        using HttpResponseMessage response = await PollUntilSuccessAsync("unhealthy.local", "/");
+        // Until discovery has seen the container, its host is unknown and served by the default host.
+        using HttpResponseMessage response = await PollAsync(
+            () => Request(HttpMethod.Get, "unhealthy.local", "/"),
+            static response => response.StatusCode == HttpStatusCode.ServiceUnavailable);
 
-        JsonElement echo = await ReadJsonAsync(response);
-        EchoId(echo).Should().Be("default");
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        response.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(10));
     }
 }

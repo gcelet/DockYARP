@@ -5,6 +5,7 @@ using System.Linq;
 using AwesomeAssertions;
 
 using DockYarp.Core.Models;
+using DockYarp.Docker.Discovery;
 using DockYarp.Docker.Labels;
 using DockYarp.Docker.Mapping;
 using DockYarp.Docker.Models;
@@ -287,7 +288,7 @@ public sealed class ContainerMapperTests
         result.Contribution.Routes.Should().ContainSingle(route => route.HostPattern == "app.local");
     }
 
-    /// <summary>An unhealthy container is excluded from routing and reported.</summary>
+    /// <summary>An unhealthy container gets no endpoint, and the exclusion is reported.</summary>
     [Test]
     public void UnhealthyContainerIsExcluded()
     {
@@ -299,7 +300,7 @@ public sealed class ContainerMapperTests
 
         ContainerMapResult result = ContainerMapper.Map([container]);
 
-        result.Contribution.Routes.Should().BeEmpty();
+        result.Contribution.Clusters.Should().ContainSingle().Which.Endpoints.Should().BeEmpty();
         result.Warnings.Should().Contain(warning => warning.Contains("Unhealthy", System.StringComparison.Ordinal));
     }
 
@@ -422,19 +423,118 @@ public sealed class ContainerMapperTests
         result.Warnings.Should().Contain(warning => warning.Contains("Docker:HostAddress", System.StringComparison.Ordinal));
     }
 
-    /// <summary>A starting container is excluded until it becomes healthy.</summary>
+    /// <summary>A starting container gets no endpoint, but its host and settings stay known.</summary>
     [Test]
-    public void StartingContainerIsExcluded()
+    public void StartingContainerKeepsItsHost()
     {
+        ContainerInfo container = AppContainer("c1", ContainerHealth.Starting, (DockerLabels.LetsEncryptHost, "app.local"));
+
+        ContainerMapResult result = ContainerMapper.Map([container]);
+
+        result.Contribution.Routes.Should().ContainSingle(route => route.HostPattern == "app.local")
+            .Which.Tls!.CertificateHost.Should().Be("app.local");
+        result.Contribution.Clusters.Should().ContainSingle().Which.Endpoints.Should().BeEmpty();
+        result.Warnings.Should().ContainSingle().Which.Should().Contain("excluded while Starting");
+    }
+
+    /// <summary>Every multiport entry of a starting container stays known, without endpoint.</summary>
+    [Test]
+    public void StartingMultiportContainerKeepsItsRoutes()
+    {
+        const string Yaml = """
+            app.local:
+              "/":
+                port: 8080
+              "/api":
+                port: 9000
+            """;
         ContainerInfo container = DiscoveryTestData.Container(
-            "c1",
-            "10.0.0.1",
-            DiscoveryTestData.Labels((DockerLabels.VirtualHost, "app.local"), (DockerLabels.VirtualPort, "8080")))
+            "c1", "10.0.0.1", DiscoveryTestData.Labels((DockerLabels.VirtualHostMultiports, Yaml)))
+            with { Health = ContainerHealth.Starting };
+
+        ContainerMapResult result = ContainerMapper.Map([container]);
+
+        result.Contribution.Routes.Should().HaveCount(2);
+        result.Contribution.Clusters.Should().HaveCount(2).And.OnlyContain(cluster => cluster.Endpoints.IsEmpty);
+    }
+
+    /// <summary>The healthy container decides the settings of the host, even when an excluded one is listed first.</summary>
+    [Test]
+    public void SettingsComeFromTheHealthyContainer()
+    {
+        ContainerInfo starting = AppContainer("c1", ContainerHealth.Starting, (DockerLabels.Priority, "1"));
+        ContainerInfo healthy = AppContainer("c2", ContainerHealth.Healthy, (DockerLabels.Priority, "7"));
+
+        ContainerMapResult result = ContainerMapper.Map([starting, healthy]);
+
+        result.Contribution.Routes.Should().ContainSingle().Which.Priority.Should().Be(7);
+        result.Contribution.Clusters.Single().Endpoints.Should().ContainSingle(endpoint => endpoint.Id == "c2");
+    }
+
+    /// <summary>A host declared both ways keeps only the declaration that can serve it.</summary>
+    /// <param name="classicHealth">Health of the <c>VIRTUAL_HOST</c> container <c>c1</c>.</param>
+    /// <param name="multiportHealth">Health of the <c>VIRTUAL_HOST_MULTIPORTS</c> container <c>c2</c>.</param>
+    /// <param name="expected">The id of the container expected to serve the host.</param>
+    [TestCase(ContainerHealth.Unhealthy, ContainerHealth.Healthy, "c2")]
+    [TestCase(ContainerHealth.Healthy, ContainerHealth.Unhealthy, "c1")]
+    public void ExcludedDeclarationDoesNotHideTheOther(
+        ContainerHealth classicHealth, ContainerHealth multiportHealth, string expected)
+    {
+        ContainerInfo multiport = DiscoveryTestData.Container(
+            "c2",
+            "10.0.0.2",
+            DiscoveryTestData.Labels((DockerLabels.VirtualHostMultiports, "app.local:\n  \"/\":\n    port: 9000")))
+            with { Health = multiportHealth };
+
+        ContainerMapResult result = ContainerMapper.Map([AppContainer("c1", classicHealth), multiport]);
+
+        result.Contribution.Routes.Should().ContainSingle();
+        result.Contribution.Clusters.Should().ContainSingle()
+            .Which.Endpoints.Should().ContainSingle(endpoint => endpoint.Id == expected);
+    }
+
+    /// <summary>An excluded container keeps its host even when it has no address yet.</summary>
+    [Test]
+    public void StartingContainerWithoutAddressKeepsItsHost()
+    {
+        ContainerInfo container = AppContainer("c1", ContainerHealth.Starting) with { Address = string.Empty };
+
+        ContainerMapResult result = ContainerMapper.Map([container]);
+
+        result.Contribution.Clusters.Should().ContainSingle().Which.Endpoints.Should().BeEmpty();
+    }
+
+    /// <summary>An excluded container with unusable labels has no host to keep; only the label problem is reported.</summary>
+    [Test]
+    public void StartingContainerWithoutHostIsSkipped()
+    {
+        ContainerInfo container = DiscoveryTestData.Container("c1", "10.0.0.1", DiscoveryTestData.Labels())
             with { Health = ContainerHealth.Starting };
 
         ContainerMapResult result = ContainerMapper.Map([container]);
 
         result.Contribution.Routes.Should().BeEmpty();
+        result.Warnings.Should().ContainSingle().Which.Should().NotContain("excluded");
+    }
+
+    /// <summary>With the opt-in, only the best available containers of a host are routed, and never an unhealthy one.</summary>
+    /// <param name="first">Health of container <c>c1</c>.</param>
+    /// <param name="second">Health of container <c>c2</c>.</param>
+    /// <param name="expected">The ids of the expected endpoints, separated by commas.</param>
+    [TestCase(ContainerHealth.Starting, ContainerHealth.Starting, "c1,c2")]
+    [TestCase(ContainerHealth.Starting, ContainerHealth.Healthy, "c2")]
+    [TestCase(ContainerHealth.Starting, ContainerHealth.None, "c2")]
+    [TestCase(ContainerHealth.Unhealthy, ContainerHealth.Starting, "c2")]
+    [TestCase(ContainerHealth.Unhealthy, ContainerHealth.Unhealthy, "")]
+    public void OptInRoutesStartingContainersAsLastResort(ContainerHealth first, ContainerHealth second, string expected)
+    {
+        DockerDiscoveryOptions options = new() { RouteStartingContainers = true };
+
+        ContainerMapResult result = ContainerMapper.Map([AppContainer("c1", first), AppContainer("c2", second)], options);
+
+        string.Join(',', result.Contribution.Clusters.Single().Endpoints.Select(endpoint => endpoint.Id))
+            .Should().Be(expected);
+        result.Warnings.Should().NotContain(warning => warning.Contains("Starting", System.StringComparison.Ordinal));
     }
 
     /// <summary>An unhealthy replica is dropped while its healthy sibling still serves the host.</summary>
@@ -803,4 +903,12 @@ public sealed class ContainerMapperTests
         result.Contribution.Routes.Single().Auth.Should().BeNull();
         result.Warnings.Should().Contain(warning => warning.Contains("auth", System.StringComparison.Ordinal));
     }
+
+    private static ContainerInfo AppContainer(
+        string id, ContainerHealth health, params (string Key, string Value)[] labels) =>
+        DiscoveryTestData.Container(
+            id,
+            "10.0.0.1",
+            DiscoveryTestData.Labels([(DockerLabels.VirtualHost, "app.local"), (DockerLabels.VirtualPort, "8080"), .. labels]))
+            with { Health = health };
 }

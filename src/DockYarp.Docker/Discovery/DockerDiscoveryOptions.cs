@@ -35,6 +35,10 @@ public sealed class DockerDiscoveryOptions
     /// </remarks>
     public string? HostAddress { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a host with no better container is routed to a starting one.</summary>
+    /// <remarks>Default <see langword="false"/>: such a host answers 503 until its health check passes. An unhealthy container is never routed.</remarks>
+    public bool RouteStartingContainers { get; set; }
+
     /// <summary>Gets the Docker networks the proxy is attached to, used to select a reachable backend address.</summary>
     /// <remarks>
     /// When non-empty, address selection restricts the fallback choice to a shared (reachable) network and

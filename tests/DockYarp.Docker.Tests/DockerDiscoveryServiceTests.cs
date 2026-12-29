@@ -99,7 +99,7 @@ public sealed class DockerDiscoveryServiceTests
 
     private static DockerDiscoveryService CreateService(FakeContainerSource source, RouteConfigStore store)
     {
-        DiscoveryReconciler reconciler = new(source, store, new EmptyStaticConfigProvider(), NullLogger<DiscoveryReconciler>.Instance);
+        DiscoveryReconciler reconciler = new(source, store, new EmptyStaticConfigProvider(), new DockerDiscoveryOptions(), NullLogger<DiscoveryReconciler>.Instance);
         DockerDiscoveryOptions options = new()
         {
             InitialReconnectDelay = TimeSpan.FromMilliseconds(5),

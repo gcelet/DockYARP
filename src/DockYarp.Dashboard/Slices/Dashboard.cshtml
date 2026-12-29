@@ -51,7 +51,7 @@
           <td>@route.Host</td>
           <td>@(route.PathPrefix ?? "/")</td>
           <td>@route.ClusterId</td>
-          <td>@(cluster is null ? "—" : string.Join(", ", cluster.Endpoints.Select(e => e.Address)))</td>
+          <td>@(cluster switch { null => "—", { Endpoints.Count: 0 } => "no available container", _ => string.Join(", ", cluster.Endpoints.Select(e => e.Address)) })</td>
         </tr>
       }
       </tbody>
