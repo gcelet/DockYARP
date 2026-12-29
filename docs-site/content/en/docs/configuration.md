@@ -54,7 +54,7 @@ compatible; DockYARP's own keys use the `DOCKYARP_` prefix.
 | `DOCKYARP_AFFINITY` | Session affinity ("sticky sessions"): `ip-hash`/`true` (client-IP hash, first 3 IPv4 octets — matches nginx-proxy's own `ip_hash`, needs no Data Protection), `cookie` or `custom-header` (YARP's encrypted policies — a DockYarp value-add beyond nginx-proxy, since open-source nginx has no cookie-based sticky-session mechanism; both **require** `DataProtection:CertificatePath` and are otherwise served with no affinity, logged as an error). Unset/`false` disables it (default). | `ip-hash` |
 | `DOCKYARP_PRIORITY` | Route priority; higher wins when several routes match (default `0`). | `10` |
 | `DOCKYARP_PROXY_TIMEOUT` | Per-route upstream timeout in seconds. | `30` |
-| `DOCKYARP_MAX_BODY_SIZE` | Per-route maximum request body size in bytes. | `1048576` |
+| `DOCKYARP_MAX_BODY_SIZE` | Per-route maximum request body size in bytes; `0` means unlimited. Default: the global `Proxy:MaxRequestBodySize`. | `1048576` |
 | `DOCKYARP_MAX_CONNECTIONS` | Max concurrent connections to the cluster's backend (YARP `MaxConnectionsPerServer`); unset uses YARP's default pooling. | `64` |
 | `SERVER_TOKENS` | `off` suppresses the `Server` response header for the host (overrides the global value). | `off` |
 
@@ -160,6 +160,7 @@ the container must listen on 80/443 directly — see [Examples](/docs/examples/#
 | Key | Default | Purpose |
 |-----|---------|---------|
 | `TrustDownstreamProxy` | `true` | Append to inbound `X-Forwarded-*` headers (trusted) rather than replacing them. |
+| `MaxRequestBodySize` | `30000000` | Maximum request body size in bytes for every proxied host that sets no `DOCKYARP_MAX_BODY_SIZE` (nginx `client_max_body_size`); `0` means unlimited. A larger body is refused with `413`, and a warning in the log names the host and the limit. The limit counts the whole body, so it also ends a long client stream. Prefer a high value to `0`, which lets a client send any amount of data to your backends. |
 
 ### `AccessLog`
 

@@ -190,7 +190,7 @@ public static class ContainerMapper
 
         if (LabelParser.HasInvalidMaxBodySize(config))
         {
-            warnings.Add($"{container.Name} ({id}): invalid {DockerLabels.MaxBodySize}; no body-size limit applied.");
+            warnings.Add($"{container.Name} ({id}): invalid {DockerLabels.MaxBodySize}; the global body-size limit applies.");
         }
 
         if (LabelParser.HasInvalidExternalHttpsPort(config))

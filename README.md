@@ -108,7 +108,7 @@ DockYarp needs read-only access to the Docker socket (`/var/run/docker.sock`) to
 | `DOCKYARP_LB` / `DOCKYARP_PRIORITY` | Load-balancing policy and route priority. |
 | `DOCKYARP_AUTH_USER` / `DOCKYARP_AUTH_PASSWORD` / `DOCKYARP_AUTH_REALM` | Basic Auth credentials. |
 | `DOCKYARP_CLIENT_CERT` | Mutual-TLS requirement: `required`, `optional`, `none`. |
-| `DOCKYARP_PROXY_TIMEOUT` / `DOCKYARP_MAX_BODY_SIZE` | Per-cluster request timeout and per-route body-size limit. |
+| `DOCKYARP_PROXY_TIMEOUT` / `DOCKYARP_MAX_BODY_SIZE` | Per-cluster request timeout and per-route body-size limit (global default: `Proxy:MaxRequestBodySize`, 30 MB). |
 
 Full reference: [`docs/labels-reference.md`](docs/labels-reference.md).
 
