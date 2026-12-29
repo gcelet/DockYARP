@@ -1,15 +1,27 @@
-# Keep sources + build scaffolding (the Nuke build runs inside the build stage);
-# exclude build outputs and noise.
+# Allow-list: everything is excluded, then only what the Dockerfile's build stage needs is let back in, so a new
+# folder never enters the build context by accident. The stage runs `build.sh Publish`, which publishes
+# src/DockYarp.App only: neither the tests nor the documentation are needed.
+*
+
+# Sources.
+!src
+
+# Fallout build: its bootstrapper, its project, and the parameters file that marks the repository root.
+!build.sh
+!build
+!.fallout/parameters.json
+!.config/dotnet-tools.json
+
+# MSBuild inputs shared by the projects (SDK pin, central package versions, analyzers and their severities).
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!.editorconfig
+!DockYarp.slnx
+
+# Never needed, even inside the folders above. `certs` holds private keys when the app runs from its project folder.
 **/bin
 **/obj
-artifacts
-.git
-.github
-.idea
-.vs
-.swival
-docs
-openspec
-certs
-config
+**/certs
 **/*.md
+**/*.user

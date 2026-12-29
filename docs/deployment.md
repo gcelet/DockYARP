@@ -15,6 +15,9 @@ images carry no ICU, so the app sets `InvariantGlobalization=true` (it uses inva
 docker build -t dockyarp:local .
 ```
 
+The build context is an allow-list ([`.dockerignore`](../.dockerignore)): a new file that the build stage needs outside
+`src/` and `build/`, such as a root-level MSBuild file, must be added to it.
+
 ## Reference Compose stack
 
 [`docker-compose.yml`](../docker-compose.yml) runs DockYarp in front of a labeled sample service

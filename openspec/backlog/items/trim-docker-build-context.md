@@ -4,7 +4,7 @@ capability: deployment
 agent: AG-DEP
 tier: C-ops
 priority: medium
-status: backlog
+status: proposed
 nginx-proxy: (internal finding — local build, no parity row)
 provenance: 2026-12-29, an E2E run whose image build spent 138 s sending 722 MB to Docker
 ---
