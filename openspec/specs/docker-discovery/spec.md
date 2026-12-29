@@ -216,11 +216,11 @@ that becomes healthy is added and one that becomes unhealthy is removed.
 - **THEN** discovery re-evaluates the running containers and updates the routing configuration
 
 ### Requirement: Network address selection
-The system SHALL select the container address to forward to from the container's Docker networks: when a
-preferred network is configured and the container is attached to it, that network's IP SHALL be used;
-otherwise the system SHALL choose deterministically among the container's networks and SHALL skip the Swarm
-`ingress` network. When no network address is available and no reachable set is known, the system SHALL fall
-back to the container name.
+The system SHALL select the container address to forward to from the container's Docker networks: the network the
+container itself names when it is usable; otherwise the preferred network when one is configured and the container is
+attached to it; otherwise a deterministic choice among the container's networks that SHALL skip the Swarm `ingress`
+network. When no network address is available and no reachable set is known, the system SHALL fall back to the
+container name.
 
 #### Scenario: Preferred network is used
 - **WHEN** a container is attached to `frontend` (10.0.1.2) and `backend` (10.0.2.2) and the preferred network is `backend`
@@ -467,3 +467,38 @@ no `healthy` container and none without a health check SHALL use its `starting` 
 #### Scenario: Only container is unhealthy
 - **WHEN** the setting is enabled and the only container of a host is `unhealthy`
 - **THEN** the host's cluster has no endpoint
+
+### Requirement: Per-container network choice
+A container SHALL be able to name, with `DOCKYARP_NETWORK` (label or environment variable), the Docker network whose
+address receives its traffic. The choice SHALL win over `Docker:PreferredNetwork`. It is usable when the container has
+an address on that network and the proxy shares it, or the proxy's networks are unknown. Otherwise the system SHALL
+log a warning naming the usable networks and apply the normal selection.
+
+#### Scenario: Container names one of its networks
+- **WHEN** a container shares `a` and `b` with the proxy and sets `DOCKYARP_NETWORK=b`
+- **THEN** its address on `b` is used, without a warning
+
+#### Scenario: Container choice wins over the global preference
+- **WHEN** `Docker:PreferredNetwork` is `a` and a container on both sets `DOCKYARP_NETWORK=b`
+- **THEN** its address on `b` is used
+
+#### Scenario: Named network is not usable
+- **WHEN** a container sets `DOCKYARP_NETWORK` to a network that it or the proxy is not attached to
+- **THEN** a warning says so and names the usable ones, and the container is routed through the normal selection
+
+### Requirement: Ambiguous network choice is reported
+When several networks are usable and neither the container nor `Docker:PreferredNetwork` decides, the system SHALL log
+a warning naming them, the one picked, and the settings that decide. A network warning SHALL concern only containers
+that declare a host, and SHALL be logged once per container until its content changes.
+
+#### Scenario: Two shared networks and no preference
+- **WHEN** a container declaring a host shares `a` and `b` with the proxy and nothing decides
+- **THEN** its address on `a` is used and one warning names `a`, `b` and the network picked
+
+#### Scenario: Later reconciliations
+- **WHEN** discovery runs again and the container has not changed
+- **THEN** the warning is not logged again
+
+#### Scenario: Container that is not proxied
+- **WHEN** a container on two shared networks declares no host
+- **THEN** no network warning is logged
