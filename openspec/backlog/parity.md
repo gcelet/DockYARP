@@ -133,7 +133,7 @@ Per-container variables below are read from the proxied container, globals from 
 |---|---|---|
 | `X-Forwarded-*` / `X-Real-IP` / Host / downstream-proxy trust | ✅ | For/Proto/Host/Port + Real-IP; `TRUST_DOWNSTREAM_PROXY` honored. |
 | `X-Forwarded-Ssl` (`on`/`off`) + `X-Original-URI` | ✅ | `ForwardedHeadersTransform` sets `X-Forwarded-Ssl` (mirrors the forwarded proto, respects trust) + `X-Original-URI` (the real original path+query, non-spoofable). Integration-tested. |
-| `client_max_body_size` (`DOCKYARP_MAX_BODY_SIZE`) | ⚠️ | Per-route only: no global default, and Kestrel's 30 MB limit applies to a host that sets none → [`add-global-max-body-size`](items/add-global-max-body-size.md). |
+| `client_max_body_size` (`DOCKYARP_MAX_BODY_SIZE`) | ✅ | Global `Proxy:MaxRequestBodySize` (default 30 MB, nginx 1 MB; `0` = unlimited), overridden per container. A declared oversized body is refused with `413` before the backend is contacted. |
 | Proxy timeouts (`DOCKYARP_PROXY_TIMEOUT`) | ✅ | Per-cluster activity timeout. |
 | Backend keepalive / connection pooling (`keepalive` label) | ✅ | Per-cluster `DOCKYARP_MAX_CONNECTIONS` → YARP `HttpClientConfig.MaxConnectionsPerServer` (unset = default pooling). YARP already keeps/reuses backend connections dynamically, so nginx's idle-count `keepalive` maps to a connection **cap**, not a 1:1 port; the namespaced `keepalive` label is intentionally not aliased. |
 | gzip response compression | ✅ | gzip + brotli, on by default; `Compression:Enabled`. |
