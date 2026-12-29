@@ -133,7 +133,7 @@ Per-container variables below are read from the proxied container, globals from 
 |---|---|---|
 | `X-Forwarded-*` / `X-Real-IP` / Host / downstream-proxy trust | ✅ | For/Proto/Host/Port + Real-IP; `TRUST_DOWNSTREAM_PROXY` honored. |
 | `X-Forwarded-Ssl` (`on`/`off`) + `X-Original-URI` | ✅ | `ForwardedHeadersTransform` sets `X-Forwarded-Ssl` (mirrors the forwarded proto, respects trust) + `X-Original-URI` (the real original path+query, non-spoofable). Integration-tested. |
-| `client_max_body_size` (`DOCKYARP_MAX_BODY_SIZE`) | ✅ | Per-route. |
+| `client_max_body_size` (`DOCKYARP_MAX_BODY_SIZE`) | ⚠️ | Per-route only: no global default, and Kestrel's 30 MB limit applies to a host that sets none → [`add-global-max-body-size`](items/add-global-max-body-size.md). |
 | Proxy timeouts (`DOCKYARP_PROXY_TIMEOUT`) | ✅ | Per-cluster activity timeout. |
 | Backend keepalive / connection pooling (`keepalive` label) | ✅ | Per-cluster `DOCKYARP_MAX_CONNECTIONS` → YARP `HttpClientConfig.MaxConnectionsPerServer` (unset = default pooling). YARP already keeps/reuses backend connections dynamically, so nginx's idle-count `keepalive` maps to a connection **cap**, not a 1:1 port; the namespaced `keepalive` label is intentionally not aliased. |
 | gzip response compression | ✅ | gzip + brotli, on by default; `Compression:Enabled`. |
@@ -146,8 +146,8 @@ Per-container variables below are read from the proxied container, globals from 
 
 | Feature | Status | Notes / item |
 |---|---|---|
-| Network selection (preferred network, skip Swarm `ingress`) | ✅ | Deterministic. |
-| Health-aware (exclude unhealthy/starting; react to `health_status`) | ✅ | |
+| Network selection (preferred network, skip Swarm `ingress`) | ⚠️ | Deterministic, but silent when several networks fit, with no per-container choice → [`add-per-container-network-selection`](items/add-per-container-network-selection.md). |
+| Health-aware (exclude unhealthy/starting; react to `health_status`) | ⚠️ | A host whose containers are all starting answers 404 like an unknown host → [`add-starting-container-response`](items/add-starting-container-response.md). |
 | Network attach/detach events (docker-gen `-event-filter event=connect/disconnect`) | ⛔ | Only `container` events are mapped; `docker network connect` after start is missed until an unrelated reconcile → [`add-network-event-reconcile`](items/add-network-event-reconcile.md). |
 | `DOCKER_CONTAINER_FILTERS` (scope discovery) | ✅ | `Docker:ContainerFilters` (map key→values) applied to the authoritative container listing. |
 | Host-network-mode backends | ✅ | `Docker:HostAddress` targets the host on `VIRTUAL_PORT`; skipped with a warning if unset. Live reachability proven end-to-end (`HostNetworkModeTests`, `tests/DockYarp.E2E.Tests/`) — Docker Desktop requires its "Enable host networking" beta setting, native Linux CI needs none. |
