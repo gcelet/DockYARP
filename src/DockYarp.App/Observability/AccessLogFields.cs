@@ -27,10 +27,13 @@ public static partial class AccessLogFields
     /// <summary>Builds the full field catalog (name → value) for a handled request.</summary>
     /// <param name="context">The request context.</param>
     /// <param name="elapsedMs">The elapsed time in milliseconds.</param>
-    /// <returns>The catalog entries in <see cref="Names"/> order, request-derived values escaped.</returns>
-    public static IReadOnlyList<KeyValuePair<string, object>> Build(HttpContext context, double elapsedMs)
+    /// <param name="masker">Masks the credentials of the <c>Query</c> and <c>Referer</c> values.</param>
+    /// <returns>The catalog entries in <see cref="Names"/> order, request-derived values masked then escaped.</returns>
+    public static IReadOnlyList<KeyValuePair<string, object>> Build(
+        HttpContext context, double elapsedMs, SensitiveQueryMasker masker)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(masker);
         HttpRequest request = context.Request;
         IReverseProxyFeature? proxy = context.Features.Get<IReverseProxyFeature>();
         return
@@ -39,11 +42,11 @@ public static partial class AccessLogFields
             new("Scheme", request.Scheme),
             new("Host", Escape(request.Host.Host)),
             new("Path", Escape(request.Path.Value ?? string.Empty)),
-            new("Query", Escape(request.QueryString.Value ?? string.Empty)),
+            new("Query", Escape(masker.MaskQuery(request.QueryString.Value ?? string.Empty))),
             new("Protocol", Escape(request.Protocol)),
             new("RemoteIp", FormatAddress(context.Connection.RemoteIpAddress)),
             new("UserAgent", Escape(request.Headers.UserAgent.ToString())),
-            new("Referer", Escape(request.Headers.Referer.ToString())),
+            new("Referer", Escape(masker.MaskUrl(request.Headers.Referer.ToString()))),
             new("StatusCode", context.Response.StatusCode),
             new("ElapsedMs", elapsedMs),
             new("RouteId", proxy?.Route.Config.RouteId ?? string.Empty),

@@ -105,7 +105,9 @@ DockYARP terminates TLS and can obtain certificates automatically.
   The field catalog is `Method`, `Scheme`, `Host`, `Path`, `Query`, `Protocol`, `RemoteIp`, `UserAgent`,
   `Referer`, `StatusCode`, `ElapsedMs`, plus `RouteId`, `ClusterId` and `Destination` (the backend address the
   request was sent to; empty when DockYarp answered itself). Control characters in request values (for example a
-  `%0A` the server decodes in the path) are written as `\xNN`, so one request is always one log line. Configure with
+  `%0A` the server decodes in the path) are written as `\xNN`, so one request is always one log line. In `Query`
+  and `Referer`, the values of credential-like parameters (`apikey`, `token`, `password`…) are written as `***`; add
+  your own names with `AccessLog:MaskedQueryParameters`. Configure with
   `AccessLog:Enabled`, `AccessLog:ExcludedPathPrefixes` (none by default), and `AccessLog:Fields`
   (an ordered selection — the structured analog of nginx `LOG_FORMAT`). Text or JSON, per the logging provider.
   Every proxied request is logged whatever its path, including a backend's `/api/...`; admin API and dashboard

@@ -168,6 +168,22 @@ the container must listen on 80/443 directly — see [Examples](/docs/examples/#
 | `Enabled` | `true` | Emit one access-log entry per request. |
 | `ExcludedPathPrefixes` | none | Request path prefixes excluded from access logging, on every host. The items you set are the whole list (e.g. `AccessLog__ExcludedPathPrefixes__0=/static`). DockYarp's own `/metrics` scrape endpoint is never logged. |
 | `Fields` | default set | Ordered field selection (the structured analog of nginx `LOG_FORMAT`), e.g. `AccessLog__Fields__0=RemoteIp`, `AccessLog__Fields__1=Path`, `AccessLog__Fields__2=ClusterId`. Available fields: `Method`, `Scheme`, `Host`, `Path`, `Query`, `Protocol`, `RemoteIp`, `UserAgent`, `Referer`, `StatusCode`, `ElapsedMs`, `RouteId`, `ClusterId`, `Destination`. |
+| `MaskedQueryParameters` | none | Query parameter names whose value is masked in the `Query` and `Referer` fields, **in addition to** the built-in ones below, e.g. `AccessLog__MaskedQueryParameters__0=code`. |
+
+In the `Query` and `Referer` fields, the value of a query parameter that usually carries a credential is written as
+`***`. The name must match in full, ignoring case. Built-in names: `apikey`, `api_key`, `api-key`, `x-api-key`,
+`token`, `access_token`, `refresh_token`, `id_token`, `auth_token`, `x-plex-token`, `client_secret`, `secret`,
+`password`, `passwd`, `pwd`, `sig`, `signature`, `x-amz-signature`, `x-amz-security-token`.
+
+> **Log levels and credentials.** With the default configuration, DockYarp writes no query string to its logs.
+> Some log levels write **full, unmasked** URLs for every request, so avoid them when applications accept
+> credentials in the query string:
+>
+> - `Information` or lower for `Yarp.ReverseProxy.Forwarder.HttpForwarder` or `Microsoft.AspNetCore`;
+> - a level set for one logging provider, such as `Logging__Console__LogLevel__Default=Information`: it takes
+>   precedence over the two `Warning` levels DockYarp ships. Set `Logging__LogLevel__Default` instead.
+>
+> The same applies if you replace the shipped `appsettings.json`: keep both categories at `Warning`.
 
 ### `AdminApi`
 
