@@ -4,7 +4,7 @@ capability: admin-api
 agent: AG-SEC
 tier: B-runtime
 priority: high
-status: backlog
+status: proposed
 nginx-proxy: nginx logs the full request line (DockYarp aims to do better here)
 provenance: 2026-12-10 log review, confirmed by 2026-12-29 field feedback
 ---

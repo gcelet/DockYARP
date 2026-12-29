@@ -64,7 +64,7 @@ public sealed class AccessLogFieldsTests
         DefaultHttpContext context = new();
         context.Connection.RemoteIpAddress = IPAddress.Parse("::ffff:203.0.113.7");
 
-        IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(context, 1.0);
+        IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(context, 1.0, new SensitiveQueryMasker([]));
 
         catalog.Single(entry => entry.Key == "RemoteIp").Value.Should().Be("203.0.113.7");
     }
@@ -106,6 +106,29 @@ public sealed class AccessLogFieldsTests
         AccessLogFields.Escape(value).Should().BeSameAs(value);
     }
 
+    /// <summary>Configured masked names add to the built-in ones, in the query and in the referrer.</summary>
+    [Test]
+    public void ConfiguredMaskedNamesAddToTheBuiltInOnes()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["AccessLog:MaskedQueryParameters:0"] = "code",
+            })
+            .Build();
+        AccessLogOptions options = new();
+        configuration.GetSection("AccessLog").Bind(options);
+        DefaultHttpContext context = new();
+        context.Request.QueryString = new QueryString("?code=abc&token=def&page=2");
+        context.Request.Headers.Referer = "https://app.local/a?token=def&code=abc&b=1";
+
+        IReadOnlyList<KeyValuePair<string, object>> catalog =
+            AccessLogFields.Build(context, 1.0, new SensitiveQueryMasker(options.MaskedQueryParameters));
+
+        catalog.Single(entry => entry.Key == "Query").Value.Should().Be("?code=***&token=***&page=2");
+        catalog.Single(entry => entry.Key == "Referer").Value.Should().Be("https://app.local/a?token=***&code=***&b=1");
+    }
+
     /// <summary>Request-derived catalog values are escaped.</summary>
     [Test]
     public void BuildEscapesRequestValues()
@@ -114,7 +137,7 @@ public sealed class AccessLogFieldsTests
         context.Request.Path = "/a\nb";
         context.Request.Headers.UserAgent = "agent\u001B";
 
-        IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(context, 1.0);
+        IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(context, 1.0, new SensitiveQueryMasker([]));
 
         catalog.Single(entry => entry.Key == "Path").Value.Should().Be("/a\\x0Ab");
         catalog.Single(entry => entry.Key == "UserAgent").Value.Should().Be("agent\\x1B");
@@ -124,7 +147,7 @@ public sealed class AccessLogFieldsTests
     [Test]
     public void ServingApplicationFieldsAreEmptyWhenNotProxied()
     {
-        IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(new DefaultHttpContext(), 1.0);
+        IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(new DefaultHttpContext(), 1.0, new SensitiveQueryMasker([]));
 
         catalog.Where(entry => entry.Key is "RouteId" or "ClusterId" or "Destination")
             .Select(entry => entry.Value)
@@ -156,7 +179,7 @@ public sealed class AccessLogFieldsTests
         context.Request.Path = "/orders";
         context.Response.StatusCode = 201;
 
-        IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(context, 8.0);
+        IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(context, 8.0, new SensitiveQueryMasker([]));
 
         catalog.Select(entry => entry.Key).Should().Equal(AccessLogFields.Names);
         catalog.Single(entry => entry.Key == "Method").Value.Should().Be("POST");

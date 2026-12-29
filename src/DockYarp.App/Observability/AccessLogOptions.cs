@@ -20,4 +20,10 @@ public sealed class AccessLogOptions
     /// When set, each entry contains exactly the listed fields, in order — the structured analog of nginx <c>LOG_FORMAT</c>.
     /// </remarks>
     public string[]? Fields { get; set; }
+
+    /// <summary>Gets or sets the query parameter names masked in addition to the built-in ones.</summary>
+    /// <remarks>
+    /// Applies to the <c>Query</c> and <c>Referer</c> fields; see <see cref="SensitiveQueryMasker.BuiltInNames"/>.
+    /// </remarks>
+    public string[] MaskedQueryParameters { get; set; } = [];
 }

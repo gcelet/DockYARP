@@ -55,7 +55,11 @@ first scrape.
 proxied requests, redirects, and unmatched responses. With `AccessLog:Fields`, the selected fields are logged as an
 `AccessLogEntry` state whose `ToString()` is the rendered `key=value` line, so the JSON formatter shows that line as
 `Message`. Every request-derived value goes through `AccessLogFields.Escape` (control characters → `\xNN`):
-Kestrel decodes `%0A`, `%0D` and `%1B` in the path, and an unescaped value could forge log lines. Disable it with `AccessLog:Enabled=false`, and exclude paths on
+Kestrel decodes `%0A`, `%0D` and `%1B` in the path, and an unescaped value could forge log lines.
+Before that, `SensitiveQueryMasker` replaces the values of credential-like parameters in `Query` and `Referer` with
+`***`: a built-in name list plus `AccessLog:MaskedQueryParameters`. YARP's own `Proxying to <url>` line would write the
+query unmasked, so the shipped `appsettings.json` keeps `Yarp.ReverseProxy.Forwarder.HttpForwarder` at `Warning`.
+Disable the access log with `AccessLog:Enabled=false`, and exclude paths on
 every host with `AccessLog:ExcludedPathPrefixes` (none by default; the configured items are the whole list).
 Exclusion of DockYarp's own endpoints follows the endpoint, not the path: the Prometheus scrape endpoint carries
 `AccessLogExclusion` metadata and is never logged, while the same path proxied to a backend on another host is.

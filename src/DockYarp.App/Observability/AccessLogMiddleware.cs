@@ -13,6 +13,8 @@ using Microsoft.Extensions.Logging;
 /// <param name="logger">Logger the access entry is written to.</param>
 public sealed class AccessLogMiddleware(AccessLogOptions options, ILogger<AccessLogMiddleware> logger) : IMiddleware
 {
+    private readonly SensitiveQueryMasker masker = new(options.MaskedQueryParameters);
+
     /// <inheritdoc />
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
@@ -42,7 +44,8 @@ public sealed class AccessLogMiddleware(AccessLogOptions options, ILogger<Access
         if (options.Fields is { Length: > 0 } fields)
         {
             // Operator-selected field template: emit exactly the configured fields, structured.
-            AccessLogEntry entry = new(AccessLogFields.Select(AccessLogFields.Build(context, elapsedMs), fields));
+            IReadOnlyList<KeyValuePair<string, object>> catalog = AccessLogFields.Build(context, elapsedMs, masker);
+            AccessLogEntry entry = new(AccessLogFields.Select(catalog, fields));
             logger.Log(LogLevel.Information, default, entry, null, AccessLogEntry.Render);
             return;
         }

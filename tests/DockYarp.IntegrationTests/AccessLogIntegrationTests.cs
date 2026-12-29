@@ -2,6 +2,7 @@ namespace DockYarp.IntegrationTests;
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -26,6 +27,7 @@ public sealed class AccessLogIntegrationTests
 {
     private const string AdminHost = "admin.local";
     private const string AppHost = "app.local";
+    private const string DownHost = "down.local";
 
     /// <summary>A backend's <c>/api</c> traffic is logged, with the backend's status.</summary>
     [Test]
@@ -121,6 +123,42 @@ public sealed class AccessLogIntegrationTests
             || entry.Contains('\u001B', StringComparison.Ordinal));
     }
 
+    /// <summary>With the shipped log levels, no log of any category carries a credential of the query string.</summary>
+    /// <param name="defaultLevel">The configured <c>Logging:LogLevel:Default</c>.</param>
+    [TestCase("Information")]
+    [TestCase("Debug")]
+    public async Task QueryCredentialsAreInNoLog(string defaultLevel)
+    {
+        await using Backend backend = await Backend.StartAsync();
+        using Harness harness = await Harness.StartWithSettingsAsync(
+            backend, [KeyValuePair.Create("Logging:LogLevel:Default", defaultLevel)]);
+
+        using HttpResponseMessage proxied = await harness.SendAsync(AppHost, "/hello?apikey=s3cr3t");
+        using HttpResponseMessage failed = await harness.SendAsync(DownHost, "/down?apikey=s3cr3t");
+        using HttpResponseMessage unmatched = await harness.SendAsync("unknown.local", "/unknown?apikey=s3cr3t");
+
+        proxied.StatusCode.Should().Be(HttpStatusCode.OK);
+        failed.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        (await harness.WaitForEntryAsync("://unknown.local/unknown responded 404")).Should().BeTrue();
+        harness.AllEntries.Should().Contain(entry => entry.Contains("HttpForwarder", StringComparison.Ordinal));
+        harness.AllEntries.Should().NotContain(entry => entry.Contains("s3cr3t", StringComparison.Ordinal));
+    }
+
+    /// <summary>The selectable query and referrer fields are masked.</summary>
+    [Test]
+    public async Task QueryAndRefererFieldsAreMasked()
+    {
+        await using Backend backend = await Backend.StartAsync();
+        using Harness harness = await Harness.StartAsync(backend, "Query", "Referer");
+
+        using HttpResponseMessage response = await harness.SendAsync(
+            AppHost, "/hello?page=2&ApiKey=s3cr3t", "https://app.local/a?access_token=s3cr3t&b=1");
+
+        (await harness.WaitForEntryAsync(
+            "Query=?page=2&ApiKey=*** Referer=https://app.local/a?access_token=***&b=1")).Should().BeTrue();
+        harness.AllEntries.Should().NotContain(entry => entry.Contains("s3cr3t", StringComparison.Ordinal));
+    }
+
     private sealed class Harness : IDisposable
     {
         private readonly WebApplicationFactory<Program> factory;
@@ -136,8 +174,19 @@ public sealed class AccessLogIntegrationTests
 
         public ConcurrentQueue<string> Entries => provider.Entries;
 
+        // Every category, prefixed with its name, exceptions included.
+        public ConcurrentQueue<string> AllEntries => provider.AllEntries;
+
         // Fields, when given, become AccessLog:Fields; none keeps the default entry.
-        public static async Task<Harness> StartAsync(Backend backend, params string[] fields)
+        public static Task<Harness> StartAsync(Backend backend, params string[] fields)
+        {
+            IEnumerable<KeyValuePair<string, string>> settings = fields.Select(static (field, index) =>
+                KeyValuePair.Create(string.Create(CultureInfo.InvariantCulture, $"AccessLog:Fields:{index}"), field));
+            return StartWithSettingsAsync(backend, settings);
+        }
+
+        public static async Task<Harness> StartWithSettingsAsync(
+            Backend backend, IEnumerable<KeyValuePair<string, string>> settings)
         {
             RecordingProvider recorder = new();
             WebApplicationFactory<Program> webFactory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -145,11 +194,9 @@ public sealed class AccessLogIntegrationTests
                 builder.UseSetting("AdminApi:ApiKey", "test-key");
                 builder.UseSetting("AdminApi:Surface", "Api");
                 builder.UseSetting("AdminApi:Host", AdminHost);
-                for (int index = 0; index < fields.Length; index++)
+                foreach ((string key, string value) in settings)
                 {
-                    builder.UseSetting(
-                        string.Create(CultureInfo.InvariantCulture, $"AccessLog:Fields:{index}"),
-                        fields[index]);
+                    builder.UseSetting(key, value);
                 }
 
                 builder.ConfigureLogging(logging => logging.AddProvider(recorder));
@@ -157,8 +204,16 @@ public sealed class AccessLogIntegrationTests
             });
             Harness harness = new(webFactory, recorder);
             webFactory.Services.GetRequiredService<IRouteConfigStore>().Apply(
-                [new RouteRule { HostPattern = AppHost, ClusterId = "app" }],
-                [new Cluster { Id = "app", Endpoints = [new ClusterEndpoint("a", backend.Address)] }]);
+                [
+                    new RouteRule { HostPattern = AppHost, ClusterId = "app" },
+                    new RouteRule { HostPattern = DownHost, ClusterId = "down" },
+                ],
+                [
+                    new Cluster { Id = "app", Endpoints = [new ClusterEndpoint("a", backend.Address)] },
+
+                    // Nothing listens on port 1, so the connection is refused.
+                    new Cluster { Id = "down", Endpoints = [new ClusterEndpoint("d", "http://127.0.0.1:1")] },
+                ]);
 
             for (int attempt = 0; attempt < 100; attempt++)
             {
@@ -174,10 +229,17 @@ public sealed class AccessLogIntegrationTests
             throw new InvalidOperationException("Proxy configuration was not loaded in time.");
         }
 
-        public async Task<HttpResponseMessage> SendAsync(string host, string path)
+        public Task<HttpResponseMessage> SendAsync(string host, string path) => SendAsync(host, path, referer: null);
+
+        public async Task<HttpResponseMessage> SendAsync(string host, string path, string? referer)
         {
             using HttpRequestMessage request = new(HttpMethod.Get, path);
             request.Headers.Host = host;
+            if (referer is not null)
+            {
+                request.Headers.Referrer = new Uri(referer);
+            }
+
             return await client.SendAsync(request);
         }
 
@@ -222,17 +284,16 @@ public sealed class AccessLogIntegrationTests
     {
         public ConcurrentQueue<string> Entries { get; } = new();
 
-        public ILogger CreateLogger(string categoryName) =>
-            string.Equals(categoryName, typeof(AccessLogMiddleware).FullName, StringComparison.Ordinal)
-                ? new RecordingLogger(Entries)
-                : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        public ConcurrentQueue<string> AllEntries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new RecordingLogger(this, categoryName);
 
         public void Dispose()
         {
         }
     }
 
-    private sealed class RecordingLogger(ConcurrentQueue<string> entries) : ILogger
+    private sealed class RecordingLogger(RecordingProvider provider, string category) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
@@ -244,7 +305,15 @@ public sealed class AccessLogIntegrationTests
             EventId eventId,
             TState state,
             Exception? exception,
-            Func<TState, Exception?, string> formatter) => entries.Enqueue(formatter(state, exception));
+            Func<TState, Exception?, string> formatter)
+        {
+            string message = formatter(state, exception);
+            provider.AllEntries.Enqueue($"{category}: {message} {exception}");
+            if (string.Equals(category, typeof(AccessLogMiddleware).FullName, StringComparison.Ordinal))
+            {
+                provider.Entries.Enqueue(message);
+            }
+        }
     }
 
     private sealed class Backend : IAsyncDisposable
